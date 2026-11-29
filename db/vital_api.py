@@ -4,9 +4,11 @@ import logging
 import os
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from threading import Lock
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from breathing_report import DEMO_REPORT_DATE, load_daily_readings, report_payload
@@ -23,10 +25,58 @@ KST = timezone(timedelta(hours=9))
 Measurement = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 Coordinate = Annotated[Decimal, Field(allow_inf_nan=False)]
 SampleCount = Annotated[int, Field(strict=True, ge=0, le=2**31 - 1)]
+FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
+NonNegativeFloat = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+Point3D = Annotated[list[FiniteFloat], Field(min_length=3, max_length=3)]
 PacketIdentifier = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")]
+MAX_REALTIME_SUBJECTS = 1000
+DEFAULT_REALTIME_STALE_SEC = 30.0
+_UI_STATUS_MAP: dict[str, Literal["normal", "warning", "emergency"]] = {
+    "NORMAL": "normal",
+    "WARNING": "warning",
+    "EMERGENCY": "emergency",
+}
+_REALTIME_LOCK = Lock()
+_REALTIME_STREAMS: dict[int, tuple[datetime, dict]] = {}
 logger = logging.getLogger(__name__)
 
+
+def _parse_cors_origins() -> list[str]:
+    raw = os.getenv("VITAL_CORS_ORIGINS", "*").strip()
+    if not raw:
+        return ["*"]
+    origins = [item.strip() for item in raw.split(",") if item.strip()]
+    return origins or ["*"]
+
+
 app = FastAPI(title="Capstone Vital API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_parse_cors_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _normalize_timestamp(value: datetime) -> datetime:
+    # Prototype contract: the supplied timezone-free samples use Korean time.
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=KST)
+    return value.astimezone(timezone.utc)
+
+
+def _to_ui_status(status: str) -> Literal["normal", "warning", "emergency", "unknown"]:
+    return _UI_STATUS_MAP.get(status.strip().upper(), "unknown")
+
+
+def clear_realtime_streams() -> None:
+    with _REALTIME_LOCK:
+        _REALTIME_STREAMS.clear()
 
 
 class Packet(BaseModel):
@@ -54,10 +104,7 @@ class Packet(BaseModel):
     @field_validator("timestamp")
     @classmethod
     def normalize_timestamp(cls, value: datetime) -> datetime:
-        # Prototype contract: the supplied timezone-free samples use Korean time.
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=KST)
-        return value.astimezone(timezone.utc)
+        return _normalize_timestamp(value)
 
 
 class Location(BaseModel):
@@ -110,20 +157,80 @@ class StoredPacket(BaseModel):
     subject_id: int
 
 
-def resolve_subject(packet: Packet) -> int:
-    if packet.subject_id is not None:
-        return packet.subject_id
+class RealtimePosition(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: Annotated[int, Field(strict=True)] | Annotated[str, Field(min_length=1, max_length=64)] | None = None
+    x: FiniteFloat
+    y: FiniteFloat
+    z: FiniteFloat
+    speed: FiniteFloat | None = None
+    range_bin: Annotated[int, Field(strict=True, ge=0, le=2**31 - 1)] | None = None
+    is_moving: bool | None = None
+
+
+class RealtimeVital(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    breath_rate: NonNegativeFloat | None = None
+    heart_rate: NonNegativeFloat | None = None
+    breath_deviation: FiniteFloat | None = None
+    br_fft: NonNegativeFloat | None = None
+    br_peak: NonNegativeFloat | None = None
+    br_ti_board: NonNegativeFloat | None = None
+
+
+class RealtimeStreamPacket(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    packet_type: Literal["REALTIME_UI_STREAM"] = "REALTIME_UI_STREAM"
+    subject_id: Annotated[int, Field(strict=True, gt=0)] | None = None
+    source_id: PacketIdentifier | None = None
+    timestamp: datetime
+    status: Annotated[str, Field(min_length=1, max_length=32)]
+    action: Annotated[str, Field(min_length=1, max_length=32)] | None = None
+    position: RealtimePosition | None = None
+    vital: RealtimeVital | None = None
+    valid_point_count: SampleCount | None = None
+    point_cloud: Annotated[list[Point3D], Field(max_length=2048)] = Field(default_factory=list)
+
+    @field_validator("timestamp", mode="before")
+    @classmethod
+    def require_datetime_text(cls, value):
+        if not isinstance(value, (str, datetime)):
+            raise ValueError("timestamp must be date/time text")
+        return value
+
+    @field_validator("timestamp")
+    @classmethod
+    def normalize_timestamp(cls, value: datetime) -> datetime:
+        return _normalize_timestamp(value)
+
+
+class RealtimeStreamAck(BaseModel):
+    received: bool = True
+    subject_id: int
+    received_at: datetime
+
+
+def resolve_subject_id(subject_id: int | None) -> int:
+    if subject_id is not None:
+        return subject_id
     fallback = os.getenv("VITAL_DEFAULT_SUBJECT_ID", "")
     try:
-        subject_id = int(fallback)
-        if subject_id <= 0:
+        resolved = int(fallback)
+        if resolved <= 0:
             raise ValueError
-        return subject_id
+        return resolved
     except ValueError:
         raise HTTPException(
             status_code=422,
             detail="Send subject_id or configure VITAL_DEFAULT_SUBJECT_ID for a single-subject demo.",
         ) from None
+
+
+def resolve_subject(packet: Packet) -> int:
+    return resolve_subject_id(packet.subject_id)
 
 
 def insert_record(table: str, id_column: str, columns: str, parameters: tuple, packet: Packet) -> int:
@@ -202,6 +309,62 @@ def receive_summary(packet: VitalSummary):
         packet,
     )
     return StoredPacket(record_id=record_id, subject_id=subject_id)
+
+
+@app.post("/api/v1/realtime-stream", status_code=200, response_model=RealtimeStreamAck)
+def receive_realtime_stream(packet: RealtimeStreamPacket):
+    """Store only the latest realtime radar frame in memory (never written to PostgreSQL)."""
+    subject_id = resolve_subject_id(packet.subject_id)
+    received_at = _utc_now()
+    frame = {
+        "packet_type": packet.packet_type,
+        "subject_id": subject_id,
+        "source_id": packet.source_id,
+        "timestamp": packet.timestamp.isoformat(),
+        "status": packet.status,
+        "ui_status": _to_ui_status(packet.status),
+        "action": packet.action,
+        "position": packet.position.model_dump() if packet.position is not None else None,
+        "vital": packet.vital.model_dump() if packet.vital is not None else None,
+        "valid_point_count": packet.valid_point_count,
+        "point_cloud": [list(pt) for pt in packet.point_cloud],
+    }
+    with _REALTIME_LOCK:
+        if subject_id not in _REALTIME_STREAMS and len(_REALTIME_STREAMS) >= MAX_REALTIME_SUBJECTS:
+            oldest_subject_id = min(_REALTIME_STREAMS, key=lambda key: _REALTIME_STREAMS[key][0])
+            del _REALTIME_STREAMS[oldest_subject_id]
+        _REALTIME_STREAMS[subject_id] = (received_at, frame)
+    return RealtimeStreamAck(received=True, subject_id=subject_id, received_at=received_at)
+
+
+@app.get("/api/v1/realtime-stream")
+def read_realtime_stream(
+    subject_id: Annotated[int, Query(gt=0, le=2**63 - 1)] = 1,
+    stale_after_sec: Annotated[float, Query(gt=0, le=3600)] = DEFAULT_REALTIME_STALE_SEC,
+) -> dict:
+    """Return the latest in-memory realtime radar frame and freshness status for a subject."""
+    with _REALTIME_LOCK:
+        entry = _REALTIME_STREAMS.get(subject_id)
+    if entry is None:
+        return {
+            "subject_id": subject_id,
+            "connected": False,
+            "stale": False,
+            "age_sec": None,
+            "received_at": None,
+            "frame": None,
+        }
+    received_at, frame = entry
+    age_sec = max(0.0, (_utc_now() - received_at).total_seconds())
+    stale = age_sec > stale_after_sec
+    return {
+        "subject_id": subject_id,
+        "connected": not stale,
+        "stale": stale,
+        "age_sec": round(age_sec, 3),
+        "received_at": received_at.isoformat(),
+        "frame": frame,
+    }
 
 
 @app.get(

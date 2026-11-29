@@ -34,9 +34,13 @@ python -m venv .venv
 
 - `POST /api/v1/vital-events`: `DETAILED_EVENT_LOG` 수신 저장
 - `POST /api/v1/vital-summary`: `PERIODIC_SUMMARY_STATS` 수신 저장 (`valid_sample_count` 지원)
+- `POST /api/v1/realtime-stream`: `REALTIME_UI_STREAM` 실시간 패킷 수신 (PostgreSQL 미저장, 메모리 최신값만 유지)
+- `GET /api/v1/realtime-stream`: 대상자별 최신 실시간 레이더 상태 및 연결 유효 여부(`connected`, `stale`, `ui_status`) 조회
 - `GET /api/v1/summary-report`: `vital_summaries`(`valid_sample_count` 가중평균) 및 마감된 `daily_summaries` 기반 14일 비교 리포트
 - `GET /api/v1/weekly-reports`: `weekly_reports`에 보관된 주간 건강 리포트(365일 보관) 조회
 - `GET /api/v1/care-subjects`, `GET /api/v1/care-report`, `GET /api/v1/breathing-report`: 시연 대상자 및 정오 시연 호흡수 조회
+
+브라우저 기반 대시보드(`care_dashboard.html` 등)에서 직접 `fetch()`할 수 있도록 CORS(`CORSMiddleware`)가 기본 허용(`*`)되어 있으며, 필요 시 `VITAL_CORS_ORIGINS` 환경 변수(쉼표 구분)로 허용 출처를 제한할 수 있습니다.
 
 동일한 `source_id`와 `message_id`로 같은 요청을 재전송하면 기존 기록 번호가 반환되며, 같은 ID로 내용을 바꾸면 `409`가 반환됩니다.
 

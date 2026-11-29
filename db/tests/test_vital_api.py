@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, Mock, patch
 from fastapi.testclient import TestClient
 
 from postgres_db import psycopg
-from vital_api import app
+from vital_api import app, clear_realtime_streams
 
 EVENT = {
     "packet_type": "DETAILED_EVENT_LOG", "timestamp": "2026-11-07 16:48:33",
@@ -22,6 +22,31 @@ SUMMARY = {
     "status_level": "NORMAL", "period_seconds": 60, "avg_breath_rate": 12.2,
     "min_breath_rate": 10.0, "max_breath_rate": 16.7,
     "avg_heart_rate": 66.7, "active_time_sec": 3.5,
+}
+REALTIME = {
+    "packet_type": "REALTIME_UI_STREAM",
+    "timestamp": "2026-11-29 18:20:01",
+    "status": "WARNING",
+    "action": "SITTING",
+    "position": {
+        "id": 0,
+        "x": -0.05,
+        "y": 1.1,
+        "z": -0.08,
+        "speed": 0.0,
+        "range_bin": 13,
+        "is_moving": False,
+    },
+    "vital": {
+        "breath_rate": 9.3,
+        "heart_rate": 53.6,
+        "breath_deviation": 0.0338,
+        "br_fft": 9.2,
+        "br_peak": 9.4,
+        "br_ti_board": 9.5,
+    },
+    "valid_point_count": 2,
+    "point_cloud": [[-2.17, 1.98, 0.97], [-0.76, 2.13, -0.8]],
 }
 
 
@@ -53,6 +78,8 @@ class FakeConnection:
 
 class VitalAPITests(unittest.TestCase):
     def setUp(self):
+        clear_realtime_streams()
+        self.addCleanup(clear_realtime_streams)
         self.env = patch.dict(os.environ, {"VITAL_DEFAULT_SUBJECT_ID": "1"})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -291,6 +318,109 @@ class VitalAPITests(unittest.TestCase):
         with patch("vital_api.connect_db", return_value=connection):
             response = self.client.get("/api/v1/breathing-report", params={"subject_id": 999})
         self.assertEqual(response.status_code, 404)
+
+    def test_realtime_stream_empty_returns_disconnected_without_db_access(self):
+        with patch("vital_api.connect_db") as connect:
+            response = self.client.get("/api/v1/realtime-stream", params={"subject_id": 1})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "subject_id": 1,
+            "connected": False,
+            "stale": False,
+            "age_sec": None,
+            "received_at": None,
+            "frame": None,
+        })
+        connect.assert_not_called()
+
+    def test_realtime_stream_post_and_get_keeps_latest_frame_in_memory_per_subject(self):
+        t0 = datetime(2026, 11, 29, 9, 20, 2, tzinfo=timezone.utc)
+        t1 = datetime(2026, 11, 29, 9, 20, 3, tzinfo=timezone.utc)
+        with patch("vital_api.connect_db") as connect, patch("vital_api._utc_now", side_effect=[t0, t1]):
+            posted = self.client.post("/api/v1/realtime-stream", json={**REALTIME, "future_field": "ignored"})
+            fetched = self.client.get("/api/v1/realtime-stream", params={"subject_id": 1})
+        connect.assert_not_called()
+        self.assertEqual(posted.status_code, 200)
+        self.assertEqual(posted.json()["received"], True)
+        self.assertEqual(posted.json()["subject_id"], 1)
+
+        self.assertEqual(fetched.status_code, 200)
+        body = fetched.json()
+        self.assertTrue(body["connected"])
+        self.assertFalse(body["stale"])
+        self.assertEqual(body["age_sec"], 1.0)
+        self.assertEqual(body["frame"]["timestamp"], "2026-11-29T09:20:01+00:00")
+        self.assertEqual(body["frame"]["status"], "WARNING")
+        self.assertEqual(body["frame"]["ui_status"], "warning")
+        self.assertEqual(body["frame"]["position"]["range_bin"], 13)
+        self.assertEqual(body["frame"]["vital"]["breath_rate"], 9.3)
+        self.assertEqual(body["frame"]["point_cloud"], [[-2.17, 1.98, 0.97], [-0.76, 2.13, -0.8]])
+
+        # Overwrite subject 1 and isolate subject 2
+        measuring = copy.deepcopy(REALTIME)
+        measuring["status"] = "MEASURING"
+        measuring["position"]["id"] = None
+        subject2 = {**REALTIME, "subject_id": 2, "status": "NORMAL"}
+        with patch("vital_api.connect_db") as connect:
+            self.assertEqual(self.client.post("/api/v1/realtime-stream", json=measuring).status_code, 200)
+            self.assertEqual(self.client.post("/api/v1/realtime-stream", json=subject2).status_code, 200)
+            res1 = self.client.get("/api/v1/realtime-stream", params={"subject_id": 1}).json()
+            res2 = self.client.get("/api/v1/realtime-stream", params={"subject_id": 2}).json()
+        connect.assert_not_called()
+        self.assertEqual(res1["frame"]["ui_status"], "unknown")
+        self.assertIsNone(res1["frame"]["position"]["id"])
+        self.assertEqual(res2["frame"]["ui_status"], "normal")
+        self.assertEqual(res2["subject_id"], 2)
+
+    def test_realtime_stream_marks_frame_stale_after_timeout(self):
+        t0 = datetime(2026, 11, 29, 9, 20, 0, tzinfo=timezone.utc)
+        t_stale = t0 + timedelta(seconds=31)
+        with patch("vital_api._utc_now", side_effect=[t0, t_stale]):
+            self.assertEqual(self.client.post("/api/v1/realtime-stream", json=REALTIME).status_code, 200)
+            response = self.client.get("/api/v1/realtime-stream", params={"subject_id": 1})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertFalse(body["connected"])
+        self.assertTrue(body["stale"])
+        self.assertEqual(body["age_sec"], 31.0)
+        self.assertIsNotNone(body["frame"])
+
+    def test_realtime_stream_rejects_invalid_packets_and_missing_subject(self):
+        bad_payloads = [
+            {**REALTIME, "packet_type": "DETAILED_EVENT_LOG"},
+            {**REALTIME, "timestamp": 12345},
+            {**REALTIME, "subject_id": True},
+            {**REALTIME, "vital": {"breath_rate": -1.0}},
+            {**REALTIME, "position": {"x": "NaN", "y": 1.0, "z": 0.0}},
+            {**REALTIME, "point_cloud": [[1.0, 2.0]]},
+        ]
+        for payload in bad_payloads:
+            with self.subTest(payload=payload), patch("vital_api.connect_db") as connect:
+                response = self.client.post("/api/v1/realtime-stream", json=payload)
+                self.assertEqual(response.status_code, 422)
+                connect.assert_not_called()
+
+        os.environ.pop("VITAL_DEFAULT_SUBJECT_ID", None)
+        response = self.client.post("/api/v1/realtime-stream", json=REALTIME)
+        self.assertEqual(response.status_code, 422)
+
+    def test_cors_headers_allow_browser_preflight_and_file_origin(self):
+        preflight = self.client.options(
+            "/api/v1/realtime-stream",
+            headers={
+                "Origin": "http://127.0.0.1:5500",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        self.assertEqual(preflight.status_code, 200)
+        self.assertEqual(preflight.headers.get("access-control-allow-origin"), "*")
+
+        from_file = self.client.get(
+            "/api/v1/realtime-stream",
+            headers={"Origin": "null"},
+        )
+        self.assertEqual(from_file.status_code, 200)
+        self.assertEqual(from_file.headers.get("access-control-allow-origin"), "*")
 
 
 if __name__ == "__main__":
