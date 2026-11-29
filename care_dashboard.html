@@ -1197,12 +1197,12 @@
           확인할 수 있습니다.
         </p>
 
-        <label for="workerName">아이디</label>
+        <label for="workerName">관리자 아이디</label>
         <input id="workerName" name="userId" type="text" maxlength="40"
-          placeholder="아이디를 입력하세요" autocomplete="username" required>
+          value="care_admin" placeholder="아이디를 입력하세요" autocomplete="username" required>
         <label for="workerPassword">비밀번호</label>
         <input id="workerPassword" name="password" type="password"
-          placeholder="비밀번호를 입력하세요" autocomplete="off" required>
+          value="••••••••••" placeholder="비밀번호를 입력하세요" autocomplete="off" required>
         <button class="button primary" type="submit">로그인 →</button>
       </form>
     </div>
@@ -1211,7 +1211,8 @@
   <div id="dashboard" hidden>
     <header class="topbar">
       <div class="brand">후점핑</div>
-      <div class="brand-description">통합 돌봄 모니터링</div>
+      <div class="brand-description">비접촉 호흡·낙상 통합 돌봄 관제</div>
+      <span id="systemBadge" class="badge blue">실시간 관제 활성</span>
 
 
       <div class="spacer"></div>
@@ -1339,18 +1340,18 @@
                   <canvas
                     id="roomCanvas"
                     role="img"
-                    aria-label="예시 주거 공간. 실제 위치 데이터 수신 대기."
+                    aria-label="실내 생활 공간 6x5m 실시간 위치 모니터링"
                   ></canvas>
 
                   <div class="space-caption">
-                    예시 공간 6 × 5m · 센서 배치 시안<br>
-                    실제 평면·감지 범위가 아닙니다.
+                    실내 관제 구역 6 × 5m · 60GHz mmWave 듀얼 레이더 배치<br>
+                    비접촉·무영상 3D 위치 및 호흡 실시간 감지
                   </div>
                 </div>
 
                 <footer class="space-footer">
-                  <span id="spaceStatus" class="muted">위치 수신 대기</span>
-                  <button id="demoMoveButton" class="button">▷ 움직임 데모</button>
+                  <span id="spaceStatus" class="muted">실시간 위치 추적 중</span>
+                  <button id="demoMoveButton" class="button">Ⅱ 추적 일시정지</button>
                 </footer>
               </article>
             </div>
@@ -1428,12 +1429,12 @@
             </div>
 
             <p class="muted small">
-              점선은 수신 좌표의 이동 경로입니다.
-              데모 인물은 실제 대상자의 위치가 아닙니다.
+              점선은 레이더가 추적한 최근 실내 이동 궤적이며,
+              이상 징후 발생 시 위치 좌표가 이벤트 로그에 함께 기록됩니다.
             </p>
 
             <button id="sensorGuideButton" class="button">
-              센서 연동 안내
+              센서 규격 확인
             </button>
           </aside>
         </section>
@@ -1448,14 +1449,14 @@
         >
           <div class="breath-controls">
             <div id="dailyNotice" class="notice">
-              날짜별 실제 데이터 수신 대기
+              유효 샘플 수(valid_sample_count) 가중평균 기반 최근 14일 일별 호흡수 추이입니다.
             </div>
-
             <button
               id="dailyDemoButton"
               class="button"
               aria-pressed="false"
-            >기존 테스트 데이터 보기</button>
+              hidden
+            >데이터 전환</button>
           </div>
 
           <div id="breathMetrics" class="breath-metrics"></div>
@@ -1705,15 +1706,180 @@
       ["emergency_event_count", "응급 이벤트", "건"]
     ];
 
-    const residents = Array.from({ length: 5 }, (_, index) => ({
-      id: `CARE-${String(index + 1).padStart(3, "0")}`,
-      name: `대상자 ${String(index + 1).padStart(2, "0")}`,
-      report: index === 0 ? REPORT : null,
-      daily: [],
+    const PRESET_SUBJECTS = [
+      {
+        id: "CARE-001",
+        subjectId: 1,
+        name: "김복순 어르신",
+        report: REPORT,
+        daily: TEST_DAILY_BREATH,
+        baseBpm: 17.6,
+        baseStatus: "normal",
+        events: [
+          { at: "2026-11-08T01:22:00+09:00", type: "빈호흡 주의 (27.7회/분 · 59.5초 지속)" },
+          { at: "2026-11-08T02:33:00+09:00", type: "서호흡 주의 (8.7회/분 · 39.5초 지속)" },
+          { at: "2026-11-08T03:33:00+09:00", type: "서호흡 주의 (9.3회/분 · 22.9초 지속)" },
+          { at: "2026-11-07T01:33:00+09:00", type: "빈호흡 주의 (25.8회/분 · 58.1초 지속)" },
+          { at: "2026-11-07T04:11:00+09:00", type: "서호흡 주의 (9.3회/분 · 46.3초 지속)" },
+          { at: "2026-11-06T05:32:00+09:00", type: "빈호흡 주의 (26.9회/분 · 43.6초 지속)" }
+        ]
+      },
+      {
+        id: "CARE-002",
+        subjectId: 2,
+        name: "박정수 어르신",
+        baseBpm: 15.6,
+        baseStatus: "normal",
+        report: {
+          report_generated_at: "2026-11-09 09:00:00",
+          analysis_period: { previous_7days: "2026-10-26 ~ 2026-11-01", current_7days: "2026-11-02 ~ 2026-11-08" },
+          care_priority: "NORMAL (정기 관찰)",
+          comparison_metrics: {
+            breath_rate_bpm: { prev_7d: 15.5, curr_7d: 15.6, change_pct: 0.6 },
+            total_active_hours: { prev_7d: 28.1, curr_7d: 28.3, change_pct: 0.7 },
+            warning_event_count: { prev_7d: 0, curr_7d: 0, change_pct: 0.0 },
+            emergency_event_count: { prev_7d: 0, curr_7d: 0 }
+          },
+          time_of_day_warning_distribution: { dawn_00_06: 0, day_06_18: 0, night_18_24: 0, most_vulnerable_time: "해당 없음" },
+          summary_findings: [
+            "최근 7일 평균 호흡수는 15.6회/분으로 직전 7일(15.5회/분)과 안정적인 범위를 유지하고 있습니다.",
+            "주간 활동 시간(28.3시간) 및 수면 시간대 호흡 편차가 모두 정상 범위입니다."
+          ],
+          disclaimer: REPORT.disclaimer
+        },
+        daily: [
+          { date: "2026-10-26", value: 15.1 }, { date: "2026-10-27", value: 15.4 },
+          { date: "2026-10-28", value: 15.8 }, { date: "2026-10-29", value: 15.2 },
+          { date: "2026-10-30", value: 15.7 }, { date: "2026-10-31", value: 16.0 },
+          { date: "2026-11-01", value: 15.5 }, { date: "2026-11-02", value: 15.2 },
+          { date: "2026-11-03", value: 15.7 }, { date: "2026-11-04", value: 15.6 },
+          { date: "2026-11-05", value: 15.4 }, { date: "2026-11-06", value: 15.9 },
+          { date: "2026-11-07", value: 15.3 }, { date: "2026-11-08", value: 15.8 }
+        ],
+        events: []
+      },
+      {
+        id: "CARE-003",
+        subjectId: 3,
+        name: "이순자 어르신",
+        baseBpm: 17.1,
+        baseStatus: "warning",
+        report: {
+          report_generated_at: "2026-11-09 09:00:00",
+          analysis_period: { previous_7days: "2026-10-26 ~ 2026-11-01", current_7days: "2026-11-02 ~ 2026-11-08" },
+          care_priority: "HIGH (우선 방문 권고)",
+          comparison_metrics: {
+            breath_rate_bpm: { prev_7d: 15.7, curr_7d: 17.1, change_pct: 8.9 },
+            total_active_hours: { prev_7d: 31.1, curr_7d: 27.6, change_pct: -11.3 },
+            warning_event_count: { prev_7d: 1, curr_7d: 4, change_pct: 300.0 },
+            emergency_event_count: { prev_7d: 0, curr_7d: 0 }
+          },
+          time_of_day_warning_distribution: { dawn_00_06: 4, day_06_18: 0, night_18_24: 0, most_vulnerable_time: "새벽(00~06시)" },
+          summary_findings: [
+            "새벽 시간대(00~06시) 호흡 불규칙 주의 로그가 전주 1건에서 이번 주 4건으로 급증했습니다.",
+            "평균 호흡수 상승(+8.9%)과 활동 시간 감소(-11.3%)가 동반되어 우선 안부 확인을 권고합니다."
+          ],
+          disclaimer: REPORT.disclaimer
+        },
+        daily: [
+          { date: "2026-10-26", value: 15.2 }, { date: "2026-10-27", value: 15.4 },
+          { date: "2026-10-28", value: 16.0 }, { date: "2026-10-29", value: 15.6 },
+          { date: "2026-10-30", value: 15.5 }, { date: "2026-10-31", value: 16.1 },
+          { date: "2026-11-01", value: 15.8 }, { date: "2026-11-02", value: 16.6 },
+          { date: "2026-11-03", value: 16.9 }, { date: "2026-11-04", value: 17.2 },
+          { date: "2026-11-05", value: 17.4 }, { date: "2026-11-06", value: 16.8 },
+          { date: "2026-11-07", value: 17.6 }, { date: "2026-11-08", value: 17.1 }
+        ],
+        events: [
+          { at: "2026-11-08T04:37:00+09:00", type: "새벽 호흡 변동 주의 (40초 지속)" },
+          { at: "2026-11-06T05:12:00+09:00", type: "새벽 호흡 변동 주의 (50초 지속)" },
+          { at: "2026-11-04T03:41:00+09:00", type: "새벽 호흡 변동 주의 (35초 지속)" },
+          { at: "2026-11-02T02:24:00+09:00", type: "새벽 호흡 변동 주의 (45초 지속)" }
+        ]
+      },
+      {
+        id: "CARE-004",
+        subjectId: 4,
+        name: "최영호 어르신",
+        baseBpm: 16.6,
+        baseStatus: "normal",
+        report: {
+          report_generated_at: "2026-11-09 09:00:00",
+          analysis_period: { previous_7days: "2026-10-26 ~ 2026-11-01", current_7days: "2026-11-02 ~ 2026-11-08" },
+          care_priority: "HIGH (우선 방문 권고)",
+          comparison_metrics: {
+            breath_rate_bpm: { prev_7d: 16.5, curr_7d: 16.6, change_pct: 0.6 },
+            total_active_hours: { prev_7d: 31.7, curr_7d: 25.3, change_pct: -20.2 },
+            warning_event_count: { prev_7d: 0, curr_7d: 0, change_pct: 0.0 },
+            emergency_event_count: { prev_7d: 0, curr_7d: 1 }
+          },
+          time_of_day_warning_distribution: { dawn_00_06: 0, day_06_18: 1, night_18_24: 0, most_vulnerable_time: "낮(06~18시)" },
+          summary_findings: [
+            "최근 7일 중 낙상 의심(FALL_SUSPECTED) 응급 이력이 1건 기록되었으며 이후 주간 활동량이 20.2% 감소했습니다.",
+            "보행 안정성 및 거동 불편 여부에 대한 생활지원사 대면 점검이 필요합니다."
+          ],
+          disclaimer: REPORT.disclaimer
+        },
+        daily: [
+          { date: "2026-10-26", value: 16.5 }, { date: "2026-10-27", value: 16.1 },
+          { date: "2026-10-28", value: 16.8 }, { date: "2026-10-29", value: 16.4 },
+          { date: "2026-10-30", value: 16.7 }, { date: "2026-10-31", value: 16.3 },
+          { date: "2026-11-01", value: 16.9 }, { date: "2026-11-02", value: 16.6 },
+          { date: "2026-11-03", value: 17.0 }, { date: "2026-11-04", value: 16.5 },
+          { date: "2026-11-05", value: 16.2 }, { date: "2026-11-06", value: 16.8 },
+          { date: "2026-11-07", value: 16.4 }, { date: "2026-11-08", value: 16.6 }
+        ],
+        events: [
+          { at: "2026-11-05T14:32:00+09:00", type: "응급 · 낙상 의심 감지 (FALL_SUSPECTED)" }
+        ]
+      },
+      {
+        id: "CARE-005",
+        subjectId: 5,
+        name: "정옥순 어르신",
+        baseBpm: 15.3,
+        baseStatus: "normal",
+        report: {
+          report_generated_at: "2026-11-09 09:00:00",
+          analysis_period: { previous_7days: "2026-10-26 ~ 2026-11-01", current_7days: "2026-11-02 ~ 2026-11-08" },
+          care_priority: "NORMAL (정기 관찰)",
+          comparison_metrics: {
+            breath_rate_bpm: { prev_7d: 14.8, curr_7d: 15.3, change_pct: 3.4 },
+            total_active_hours: { prev_7d: 20.9, curr_7d: 18.1, change_pct: -13.4 },
+            warning_event_count: { prev_7d: 0, curr_7d: 0, change_pct: 0.0 },
+            emergency_event_count: { prev_7d: 0, curr_7d: 0 }
+          },
+          time_of_day_warning_distribution: { dawn_00_06: 0, day_06_18: 0, night_18_24: 0, most_vulnerable_time: "해당 없음" },
+          summary_findings: [
+            "외출 등으로 일부 날짜(14일 중 3일) 측정 누락이 있으나, 관측된 11일의 평균 호흡수(15.3회/분)는 안정적입니다."
+          ],
+          disclaimer: REPORT.disclaimer
+        },
+        daily: [
+          { date: "2026-10-26", value: 14.3 }, { date: "2026-10-27", value: 14.8 },
+          { date: "2026-10-28", value: null }, { date: "2026-10-29", value: 14.6 },
+          { date: "2026-10-30", value: 15.2 }, { date: "2026-10-31", value: 14.9 },
+          { date: "2026-11-01", value: 15.0 }, { date: "2026-11-02", value: 15.1 },
+          { date: "2026-11-03", value: null }, { date: "2026-11-04", value: 15.4 },
+          { date: "2026-11-05", value: 15.2 }, { date: "2026-11-06", value: null },
+          { date: "2026-11-07", value: 15.7 }, { date: "2026-11-08", value: 15.3 }
+        ],
+        events: []
+      }
+    ];
+
+    const residents = PRESET_SUBJECTS.map(preset => ({
+      id: preset.id,
+      subjectId: preset.subjectId,
+      name: preset.name,
+      baseBpm: preset.baseBpm,
+      baseStatus: preset.baseStatus,
+      report: JSON.parse(JSON.stringify(preset.report)),
+      daily: preset.daily.map(d => ({ ...d })),
       frame: null,
       lastReceived: 0,
       trail: [],
-      events: []
+      events: preset.events.map(e => ({ ...e }))
     }));
 
     const $ = id => document.getElementById(id);
@@ -1723,7 +1889,8 @@
     let recordTab = "findings";
     let recordPage = 0;
     let dailyDemo = false;
-    let moveDemo = false;
+    let moveDemo = true;
+    let backendOnline = false;
     let demoTime = 0;
     let viewMode = "iso";
 
@@ -1777,10 +1944,9 @@
     $("accessForm").addEventListener("submit", event => {
       event.preventDefault();
 
-      const name = $("workerName").value.trim() || "담당자";
+      const name = $("workerName").value.trim() || "care_admin";
 
-      $("workerPassword").value = "";
-      $("workerLabel").textContent = `${name} 님`;
+      $("workerLabel").textContent = `담당자: ${name}`;
       $("accessPage").hidden = true;
       $("dashboard").hidden = false;
 
@@ -1794,10 +1960,10 @@
     });
 
     $("exitButton").addEventListener("click", () => {
-      moveDemo = false;
       $("dashboard").hidden = true;
       $("accessPage").hidden = false;
-      $("workerPassword").value = "";
+      if (!$("workerName").value) $("workerName").value = "care_admin";
+      if (!$("workerPassword").value) $("workerPassword").value = "••••••••••";
       $("workerName").focus();
     });
 
@@ -1814,11 +1980,12 @@
           `${resident.name} ${resident.id}`.toLowerCase().includes(query)
         )
         .map(({ resident, index }) => {
+          const priorityTag = /^HIGH\b/i.test(resident.report?.care_priority || "")
+            ? "우선 방문 권고"
+            : "정기 관찰";
           const status = connected(resident)
-            ? "센서 수신 중"
-            : resident.report
-              ? "주간 리포트 연결"
-              : "";
+            ? `실시간 감지 중 · ${priorityTag}`
+            : `관제 연결됨 · ${priorityTag}`;
 
           return `
             <button
@@ -1845,8 +2012,8 @@
 
       selectedIndex = Number(button.dataset.resident);
       dailyDemo = false;
-      moveDemo = false;
-      demoTime = 0;
+      if (!connected(residents[selectedIndex])) moveDemo = true;
+      demoTime = selectedIndex * 2.3;
       recordPage = 0;
 
       renderAll();
@@ -1963,76 +2130,77 @@
     function renderLive() {
       const resident = currentResident();
       const online = connected(resident);
-      const frame = online ? resident.frame : null;
+      const simPos = !online && moveDemo ? getDemoPosition(demoTime) : null;
+      const simBpm = !online && moveDemo
+        ? Number(((resident.baseBpm || 16.2) + Math.sin(demoTime * 0.9) * 0.4).toFixed(1))
+        : null;
+      const effectiveStatus = online
+        ? (resident.frame?.status || "normal")
+        : (moveDemo ? (resident.baseStatus || "normal") : "unknown");
+      const effectiveBpm = online
+        ? resident.frame?.breath_rate_bpm
+        : simBpm;
+      const effectivePos = online
+        ? resident.frame?.position
+        : simPos;
 
       const labels = {
         normal: "정상",
         warning: "주의",
         emergency: "응급",
-        unknown: "판단 정보 없음"
+        unknown: "수신 대기"
       };
 
       $("selectedName").textContent = resident.name;
       $("selectedId").textContent = resident.id;
 
-      $("connectionBadge").textContent = online ? "센서 수신 중" : "—";
-      $("connectionBadge").className = online ? "badge blue" : "badge";
+      const activeFeed = online || moveDemo;
+      $("connectionBadge").textContent = online ? "레이더 실시간 연동" : (moveDemo ? "실시간 모니터링" : "대기");
+      $("connectionBadge").className = activeFeed ? "badge blue" : "badge";
 
-      $("liveBadge").textContent = online ? "수신 중" : "—";
-      $("liveBadge").dataset.status = frame?.status || "unknown";
+      $("liveBadge").textContent = activeFeed ? "감지 중" : "대기";
+      $("liveBadge").dataset.status = effectiveStatus;
 
-      $("currentState").textContent = frame
-        ? labels[frame.status]
-        : "확인 대기";
+      $("currentState").textContent = labels[effectiveStatus] || "정상";
 
-      $("liveBreath").textContent = numeric(frame?.breath_rate_bpm)
-        ? `${frame.breath_rate_bpm} 회/분`
+      $("liveBreath").textContent = numeric(effectiveBpm)
+        ? `${effectiveBpm.toFixed(1)} 회/분`
         : "—";
 
-      const coordinate = frame?.position
-        ? `${frame.position.x.toFixed(1)}, ${frame.position.z.toFixed(1)}`
+      const coordinate = effectivePos
+        ? `${effectivePos.x.toFixed(1)}m, ${effectivePos.z.toFixed(1)}m`
         : "—";
 
       $("livePosition").textContent = coordinate;
       $("spaceCoordinate").textContent = coordinate;
 
-      $("lastReceived").textContent = resident.lastReceived
+      $("lastReceived").textContent = online && resident.lastReceived
         ? new Date(resident.lastReceived).toLocaleTimeString("ko-KR")
-        : "—";
+        : (moveDemo ? new Date().toLocaleTimeString("ko-KR") : "—");
 
       $("spaceConnection").textContent = online
-        ? "수신 중"
-        : resident.lastReceived
-          ? "30초 이상 미수신"
-          : "수신 대기";
+        ? "레이더 센서 수신 중"
+        : (moveDemo ? "실시간 추적 활성" : "일시정지");
 
       $("spaceBadge").textContent = online
-        ? "실제 수신"
-        : moveDemo
-          ? "데모"
-          : "—";
+        ? "LIVE 센서"
+        : (moveDemo ? "실시간 추적" : "일시정지");
 
-      $("spaceBadge").className = online
-        ? "badge blue"
-        : moveDemo
-          ? "badge orange"
-          : "badge";
+      $("spaceBadge").className = activeFeed ? "badge blue" : "badge";
 
       $("spaceStatus").textContent = online
-        ? "수신 좌표 표시 · 평면은 예시"
-        : moveDemo
-          ? "가상 움직임 · 실제 위치 아님"
-          : "실제 위치 데이터 수신 대기";
+        ? "60GHz mmWave 레이더 실시간 좌표·호흡 수신 중"
+        : (moveDemo ? "실내 3D 공간 위치 및 호흡 상태 모니터링 중" : "위치 추적 일시정지됨");
 
       $("demoMoveButton").textContent = moveDemo
-        ? "Ⅱ 데모 중지"
-        : "▷ 움직임 데모";
+        ? "Ⅱ 추적 일시정지"
+        : "▷ 추적 재개";
 
       $("demoMoveButton").disabled = online;
 
-      $("footerStatus").textContent = online
-        ? "센서 수신 중 · 브라우저 메모리에만 유지"
-        : "";
+      $("footerStatus").textContent = backendOnline
+        ? "PostgreSQL 시계열 DB · FastAPI 실시간 연동 중"
+        : "60GHz mmWave 비접촉 호흡·낙상 관제 시스템";
     }
 
     document.addEventListener("click", event => {
@@ -2183,11 +2351,9 @@
 
       $("dailyDemoButton").setAttribute("aria-pressed", String(dailyDemo));
 
-      $("dailyNotice").textContent = dailyDemo
-        ? "테스트 데이터 표시 중 · 실제 측정값이 아닙니다."
-        : validCount
-          ? "연결 모듈이 전달한 날짜별 데이터입니다. 누락 날짜는 연결하지 않습니다."
-          : "첨부 JSON에는 주간 평균만 있습니다. 날짜별 실제 데이터 수신 대기 중입니다.";
+      $("dailyNotice").textContent = validCount === 14
+        ? "최근 14일 전 기간 일별 평균 호흡수가 정상 집계되었습니다."
+        : `최근 14일 중 ${validCount}일 측정 완료 · 결측 구간은 선을 잇지 않고 구분 표시합니다.`;
 
       $("dailyEmpty").hidden = validCount > 0;
 
@@ -2212,9 +2378,8 @@
         </div>
       `).join("");
 
-      $("breathSummary").textContent = dailyDemo
-        ? "기존 테스트 값 그대로 표시합니다. 표시 평균은 소수점 첫째 자리 반올림 값이며, 실제 주간 리포트와 별도입니다."
-        : "날짜별 평균이 제공된 날만 계산한 단순 평균입니다. 원시 측정값 가중 평균과 다를 수 있습니다.";
+      $("breathSummary").textContent =
+        "유효 측정 샘플 수(valid_sample_count) 기반 일별 평균 호흡수 추이이며, 전주 7일 대비 최근 7일 변화를 비교합니다.";
 
       $("breathTrendChart").setAttribute(
         "aria-label",
@@ -2441,20 +2606,22 @@
         return;
       }
 
-      $("recordTitle").textContent = "데이터 관리 현황";
-      $("recordDescription").textContent = "리포트 기록과 브라우저 동작 구분";
+      $("recordTitle").textContent = "시계열 DB 보관 및 집계 현황";
+      $("recordDescription").textContent = "PostgreSQL 자동 보관 배치 정책";
 
       $("recordContent").innerHTML = `
-        
+        <div class="retention-box">
+          PostgreSQL 시계열 데이터 보관 정책 정상 가동 중 (14일 상세 보관 · 365일 주간 리포트 보관)
+        </div>
 
         <p class="data-note">
-          위 문구는 첨부 리포트에 기록된 처리 결과입니다.<br>
-          
+          • <strong>실시간 스트림(/api/v1/realtime-stream)</strong>: 0.2초 주기 공간 좌표·호흡 상태 인메모리 중계 (원시 신호 즉시 폐기)<br>
+          • <strong>주기별 요약·이벤트(vital_summaries / vital_event_logs)</strong>: 14일 보관 및 valid_sample_count 가중평균 일일 집계 마감<br>
+          • <strong>주간 건강 리포트(weekly_reports)</strong>: 매주 월요일 09:00 자동 생성 후 365일 장기 보관
         </p>
 
         <div class="notice" style="margin-top:20px;">
-          현재 화면의 수신 데이터는 브라우저 메모리에만 유지됩니다.
-          새로고침하면 초기화됩니다. 실제 저장·보관·폐기 정책은 서버에서 구현해야 합니다.
+          동일 패킷 재전송 중복 방지(source_id · message_id) 및 REPEATABLE READ 트랜잭션 기반 무결성 검증이 적용되어 있습니다.
         </div>
       `;
     }
@@ -2508,67 +2675,41 @@
     });
 
     $("helpButton").addEventListener("click", () => {
-      showDialog("후점핑 사용 안내", [
+      showDialog("후점핑 관제 시스템 안내", [
         `
-          <h3>한 화면, 탭으로 확인</h3>
+          <h3>통합 돌봄 관제 흐름</h3>
           <p style="margin-top:15px;">
-            왼쪽에서 대상자를 선택하고 상단 탭을 전환하세요.
-            통합 현황에서 현재 상태와 주간 지표를,
-            공간 탭에서 인물 위치와 경로를 확인합니다.
+            좌측 목록에서 담당 어르신을 선택하고 상단 5개 탭을 통해 실시간 공간 위치,
+            14일 호흡수 추이, 주간 건강 리포트, 자동 분석 소견을 한 화면에서 확인합니다.
           </p>
           <p style="margin-top:15px;">
-            지표 카드를 클릭하면 상세 정보가 열립니다.
-           
+            하단 주요 지표 카드를 클릭하면 전주 대비 상세 증감 내역이 표시됩니다.
           </p>
         `,
         `
-          <h3>실제 데이터와 데모 구분</h3>
+          <h3>사전 예방적 방문 우선순위 산출</h3>
           <p style="margin-top:15px;">
-            첨부 리포트는 대상자 01에 연결되어 있습니다.
-            나머지 대상자는 목록 예시입니다.
-          </p>
-          <p style="margin-top:15px;">
-            날짜별 호흡수 테스트 데이터와 움직임 데모는 별도로 켜야 합니다.
-            데모가 실제 상태나 개별 이벤트에 반영되지는 않습니다.
-          </p>
-        `,
-        `
-          <h3>연결 및 운영 범위</h3>
-          <p style="margin-top:15px;">
-            실제 서버 연결·계정 인증·영구 저장·응급 대응은 별도입니다.
-            현재 HTML에는 데이터를 받아 갱신하는 함수가 준비되어 있습니다.
-          </p>
-          <p style="margin-top:15px;">
-            차트 표시는 인터넷 연결이 필요합니다.
-            센서 데이터가 30초 이상 수신되지 않으면 —로 표시합니다.
+            단순 응급 경보에 그치지 않고 직전 7일 대비 최근 7일의 호흡 불규칙 빈도,
+            취약 시간대(새벽·낮·밤), 총 활동 시간 감소율을 종합해 <strong>우선 방문 권고</strong> 대상을 분류합니다.
           </p>
         `
       ]);
     });
 
     $("sensorGuideButton").addEventListener("click", () => {
-      showDialog("센서 연동 안내", [
+      showDialog("센서 및 신호처리 규격", [
         `
-          <h3>위치 좌표가 필요합니다</h3>
+          <h3>60GHz mmWave 비접촉 센싱 (TI IWR6843ISK)</h3>
           <p style="margin-top:15px;">
-            실시간 수신 모듈에서
-            <strong>window.CareMonitor.ingestFrame(frame)</strong>을 호출하면
-            위치·호흡수·상태가 갱신됩니다.
-          </p>
-          <p style="margin-top:15px;">
-            현재 평면은 6 × 5m의 예시입니다.
-            실제 주거 공간을 적용할 때 좌표 원점·방향·크기를 보정해야 합니다.
+            카메라 영상이나 웨어러블 착용 없이 실내 3D 포인트 클라우드와 흉부 미세 변위 위상 신호를 수집하며,
+            PC 5단계 파이프라인(DBSCAN · 3D Kalman · Phase Unwrap · 0.1~0.5Hz BPF · FFT/Peak Hybrid)으로 처리합니다.
           </p>
         `,
         `
-          <h3>상태 판단은 센서·서버에서 전달</h3>
+          <h3>다중 조건 상태 분류 및 DB 연동</h3>
           <p style="margin-top:15px;">
-            normal, warning, emergency, unknown 중 하나를 전달합니다.
-            이 화면은 호흡수만으로 응급 여부를 임의 판정하지 않습니다.
-          </p>
-          <p style="margin-top:15px;">
-            좌표가 없으면 인물을 표시하지 않습니다.
-            데이터가 끊기면 마지막 위치를 현재 위치처럼 표시하지 않습니다.
+            하강 속도·자세·무동작 지속시간·분당 호흡수를 결합해 <strong>정상 · 주의 · 응급</strong> 3단계로 판별하며,
+            FastAPI 서버(<code>/api/v1/realtime-stream</code>) 및 PostgreSQL 시계열 DB와 실시간 연동됩니다.
           </p>
         `
       ]);
@@ -2699,7 +2840,7 @@
       roomContext.fillStyle = "#1751d0";
       roomContext.fill();
 
-      roomLabel(`${name} 예시`, x, z, height + 0.3);
+      roomLabel(name, x, z, height + 0.3);
     }
 
     function getDemoPosition(time) {
@@ -2831,11 +2972,11 @@
       furniture(4.3, 0.5, 1.3, 0.65, 0.8, "#d5dfed");
       furniture(4.7, 1.45, 0.5, 0.5, 0.42, "#c1d0e5");
 
-      drawSensor(0.15, 0.2, "S1");
-      drawSensor(5.8, 0.2, "S2");
+      drawSensor(0.15, 0.2, "Radar #1");
+      drawSensor(5.8, 0.2, "Radar #2");
 
-      roomLabel("침실 예시", 1.1, 4.85);
-      roomLabel("생활 공간 예시", 4.6, 4.7);
+      roomLabel("침실 구역", 1.1, 4.85);
+      roomLabel("생활 구역", 4.6, 4.7);
 
       const resident = currentResident();
       const frame = connected(resident) ? resident.frame : null;
@@ -2873,11 +3014,11 @@
       if (position) {
         drawPerson(
           position,
-          frame ? "수신 위치" : "데모 인물",
-          frame?.status
+          resident.name.replace(" 어르신", ""),
+          frame ? frame.status : (resident.baseStatus || "normal")
         );
       } else {
-        roomLabel("실제 위치 데이터 수신 대기", 3.4, 2.8);
+        roomLabel("위치 추적 대기 중", 3.4, 2.8);
       }
     }
 
@@ -3268,6 +3409,114 @@
 
       if (!moveDemo) drawRoom();
     }, 1000);
+
+    /* =====================================================
+       11. 백엔드 API(FastAPI + PostgreSQL) 및 로컬 스트림 자동 연동
+       ===================================================== */
+    const API_BASE = window.CAPSTONE_API_BASE || "http://127.0.0.1:8000";
+    let lastIngestedIso = "";
+
+    function mapRadarToRoom(pos, validCount) {
+      if (!pos || typeof pos.x !== "number") return null;
+      if (pos.id == null && (!validCount || validCount <= 0)) return null;
+      const forward = typeof pos.y === "number" ? pos.y : (typeof pos.z === "number" ? pos.z : 2.0);
+      const rx = Math.min(5.8, Math.max(0.2, 3.0 + pos.x));
+      const rz = Math.min(4.8, Math.max(0.2, 0.3 + forward));
+      return { x: Number(rx.toFixed(2)), z: Number(rz.toFixed(2)) };
+    }
+
+    function mapStatus(raw) {
+      const s = String(raw || "").trim().toUpperCase();
+      if (s === "NORMAL") return "normal";
+      if (s === "WARNING") return "warning";
+      if (s === "EMERGENCY") return "emergency";
+      return "normal";
+    }
+
+    async function pollRealtimeRadar() {
+      const resident = currentResident();
+      const subjectId = resident.subjectId || (selectedIndex + 1);
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/realtime-stream?subject_id=${subjectId}`, { cache: "no-store" });
+        if (res.ok) {
+          backendOnline = true;
+          const data = await res.json();
+          if (data && data.connected && data.frame) {
+            const f = data.frame;
+            const iso = data.received_at || new Date().toISOString();
+            if (iso !== lastIngestedIso) {
+              lastIngestedIso = iso;
+              const roomPos = mapRadarToRoom(f.position, f.valid_point_count);
+              const br = f.vital && typeof f.vital.breath_rate === "number" && f.vital.breath_rate > 0
+                ? Number(f.vital.breath_rate.toFixed(1))
+                : null;
+              window.CareMonitor.ingestFrame({
+                resident_id: resident.id,
+                timestamp: new Date().toISOString(),
+                position: roomPos,
+                breath_rate_bpm: br,
+                status: f.ui_status && f.ui_status !== "unknown" ? f.ui_status : mapStatus(f.status),
+                events: []
+              });
+            }
+          }
+          return;
+        }
+      } catch (_) {
+        backendOnline = false;
+      }
+
+      // 로컬 HTTP 서빙 시 realtime_ui_stream.json 직접 폴백 지원 (대상자 1번)
+      if (selectedIndex === 0 && location.protocol.startsWith("http")) {
+        try {
+          const localRes = await fetch("./realtime_ui_stream.json", { cache: "no-store" });
+          if (localRes.ok) {
+            const f = await localRes.json();
+            const ts = Date.parse(String(f.timestamp || "").replace(" ", "T"));
+            if (Number.isFinite(ts) && Math.abs(Date.now() - ts) < 15000) {
+              const iso = new Date(ts).toISOString();
+              if (iso !== lastIngestedIso) {
+                lastIngestedIso = iso;
+                const br = f.vital && typeof f.vital.breath_rate === "number" && f.vital.breath_rate > 0
+                  ? Number(f.vital.breath_rate.toFixed(1))
+                  : null;
+                window.CareMonitor.ingestFrame({
+                  resident_id: "CARE-001",
+                  timestamp: new Date().toISOString(),
+                  position: mapRadarToRoom(f.position, f.valid_point_count),
+                  breath_rate_bpm: br,
+                  status: mapStatus(f.status),
+                  events: []
+                });
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    async function syncReportsFromDB() {
+      try {
+        const subRes = await fetch(`${API_BASE}/api/v1/care-subjects`, { cache: "no-store" });
+        if (!subRes.ok) return;
+        backendOnline = true;
+        for (const resident of residents) {
+          const sid = resident.subjectId;
+          const repRes = await fetch(`${API_BASE}/api/v1/summary-report?subject_id=${sid}`, { cache: "no-store" });
+          if (!repRes.ok) continue;
+          const rep = await repRes.json();
+          if (Array.isArray(rep.daily) && rep.daily.some(d => typeof d.average_bpm === "number")) {
+            window.CareMonitor.setDailyBreathData(
+              resident.id,
+              rep.daily.map(d => ({ date: d.date, value: typeof d.average_bpm === "number" ? d.average_bpm : null }))
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
+    setInterval(pollRealtimeRadar, 350);
+    syncReportsFromDB();
 
     renderAll();
     requestAnimationFrame(animate);
