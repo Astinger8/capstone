@@ -398,17 +398,51 @@
     }
 
     .resident-list {
-      display: grid;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
       gap: 8px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 6px;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+      scrollbar-color: #aebed8 #edf1f7;
+    }
+
+    .resident-list::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    .resident-list::-webkit-scrollbar-track {
+      background: #edf1f7;
+      border-radius: 999px;
+    }
+
+    .resident-list::-webkit-scrollbar-thumb {
+      background: #aebed8;
+      border-radius: 999px;
+    }
+
+    .resident-list::-webkit-scrollbar-thumb:hover {
+      background: #7f98c0;
     }
 
     .resident-button {
+      flex-shrink: 0;
       width: 100%;
-      padding: 11px 12px;
+      padding: 10px 11px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: white;
       text-align: left;
+    }
+
+    .resident-button.priority-high {
+      border-color: #f0b999;
+      background: #fff8f3;
+      box-shadow: inset 4px 0 var(--orange);
     }
 
     .resident-button.selected {
@@ -417,9 +451,71 @@
       box-shadow: inset 4px 0 var(--primary);
     }
 
+    .resident-button.priority-high.selected {
+      border-color: #df7a42;
+      background: #fff0e6;
+      box-shadow: inset 5px 0 var(--red);
+    }
+
+    .resident-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
     .resident-button strong {
       display: block;
-      font-size: 18px;
+      font-size: 17px;
+    }
+
+    .priority-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid #f2b391;
+      background: #ffe6d8;
+      color: #a63500;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .priority-pill.danger {
+      border-color: #ee9aa0;
+      background: #ffe3e5;
+      color: var(--red);
+    }
+
+    .state-card[data-alert="warning"] {
+      border-color: #f0b999;
+      background: #fffaf5;
+    }
+
+    .state-card[data-alert="warning"] .state-large {
+      color: var(--orange);
+    }
+
+    .state-card[data-alert="emergency"] {
+      border-color: #e5858c;
+      background: #fff4f5;
+      box-shadow: inset 0 0 0 1px #f3b2b7;
+    }
+
+    .state-card[data-alert="emergency"] .state-large {
+      color: var(--red);
+    }
+
+    .badge.red {
+      color: var(--red);
+      background: #ffe6e8;
+    }
+
+    .badge.red::before {
+      background: var(--red);
     }
 
     .resident-button small {
@@ -1340,11 +1436,11 @@
                   <canvas
                     id="roomCanvas"
                     role="img"
-                    aria-label="실내 생활 공간 6x5m 실시간 위치 모니터링"
+                    aria-label="대상자 주거 공간 실시간 3D 위치 및 낙상 모니터링"
                   ></canvas>
 
-                  <div class="space-caption">
-                    실내 관제 구역 6 × 5m · 60GHz mmWave 듀얼 레이더 배치<br>
+                  <div id="spaceCaption" class="space-caption">
+                    원룸형 주거 공간 6.0 × 5.0m · 대각선 듀얼 레이더 교차 배치<br>
                     비접촉·무영상 3D 위치 및 호흡 실시간 감지
                   </div>
                 </div>
@@ -1357,7 +1453,7 @@
             </div>
 
             <div class="overview-right">
-              <article class="panel state-card">
+              <article id="stateCard" class="panel state-card">
                 <div class="state-heading">
                   현재 상태
                   <span id="liveBadge" class="badge">—</span>
@@ -1429,8 +1525,8 @@
             </div>
 
             <p class="muted small">
-              점선은 레이더가 추적한 최근 실내 이동 궤적이며,
-              이상 징후 발생 시 위치 좌표가 이벤트 로그에 함께 기록됩니다.
+              대각선으로 교차 배치된 2대의 60GHz 레이더가 실내 사각지대를 보완하며,
+              이동 궤적과 하강 자세·무동작 지속 시간을 실시간 추적합니다.
             </p>
 
             <button id="sensorGuideButton" class="button">
@@ -1715,6 +1811,32 @@
         daily: TEST_DAILY_BREATH,
         baseBpm: 17.6,
         baseStatus: "normal",
+        room: {
+          w: 6.0,
+          d: 5.0,
+          typeLabel: "원룸형 침실·생활 공간 (6.0 × 5.0m)",
+          floorColor: "#eaf0f6",
+          floorZones: [],
+          windows: [{ wall: "back", start: 0.7, end: 2.2 }],
+          radars: [
+            { x: 0.25, z: 0.25, aimX: 5.4, aimZ: 4.5, name: "Radar #1" },
+            { x: 5.75, z: 4.75, aimX: 0.6, aimZ: 0.5, name: "Radar #2" }
+          ],
+          items: [
+            { kind: "bed", orient: "z", x: 0.35, z: 2.55, w: 1.45, d: 2.00, h: 0.48, color: "#d2deed", blanket: "#bdcfe8" },
+            { kind: "box", x: 4.15, z: 0.45, w: 1.35, d: 0.70, h: 0.74, color: "#d5dfed" },
+            { kind: "box", x: 4.55, z: 2.05, w: 0.62, d: 0.62, h: 0.42, color: "#c1d0e5" }
+          ],
+          zones: [
+            { text: "침실 구역", x: 1.08, z: 4.82 },
+            { text: "생활 구역", x: 4.55, z: 4.65 }
+          ]
+        },
+        path: [
+          [2.35, 3.60], [3.35, 3.55], [3.95, 2.85],
+          [3.65, 1.75], [2.65, 1.95], [2.35, 3.60]
+        ],
+        speed: 0.42,
         events: [
           { at: "2026-11-08T01:22:00+09:00", type: "빈호흡 주의 (27.7회/분 · 59.5초 지속)" },
           { at: "2026-11-08T02:33:00+09:00", type: "서호흡 주의 (8.7회/분 · 39.5초 지속)" },
@@ -1730,6 +1852,33 @@
         name: "박정수 어르신",
         baseBpm: 15.6,
         baseStatus: "normal",
+        room: {
+          w: 6.8,
+          d: 4.4,
+          typeLabel: "거실·안방 분리형 (6.8 × 4.4m)",
+          floorColor: "#ebf2ef",
+          floorZones: [],
+          windows: [{ wall: "back", start: 3.9, end: 5.7 }],
+          radars: [
+            { x: 0.25, z: 4.15, aimX: 6.1, aimZ: 0.5, name: "Radar #1" },
+            { x: 6.55, z: 0.25, aimX: 0.7, aimZ: 3.9, name: "Radar #2" }
+          ],
+          items: [
+            { kind: "bed", orient: "x", x: 0.35, z: 0.45, w: 1.95, d: 1.40, h: 0.48, color: "#cfe0db", blanket: "#b6d1ca" },
+            { kind: "partition", x: 3.05, z: 0.0, w: 0.14, d: 1.50, h: 1.15, color: "#cfd9e6" },
+            { kind: "box", x: 4.05, z: 0.45, w: 1.75, d: 0.72, h: 0.60, color: "#c9d7e8" },
+            { kind: "box", x: 4.45, z: 1.95, w: 1.05, d: 0.55, h: 0.36, color: "#dce5f0" }
+          ],
+          zones: [
+            { text: "안방 침실", x: 1.45, z: 4.00 },
+            { text: "거실 생활권", x: 5.15, z: 4.00 }
+          ]
+        },
+        path: [
+          [1.55, 2.85], [2.95, 3.15], [4.55, 3.20], [5.85, 2.75],
+          [5.85, 1.75], [3.65, 2.45], [1.55, 2.85]
+        ],
+        speed: 0.52,
         report: {
           report_generated_at: "2026-11-09 09:00:00",
           analysis_period: { previous_7days: "2026-10-26 ~ 2026-11-01", current_7days: "2026-11-02 ~ 2026-11-08" },
@@ -1764,6 +1913,33 @@
         name: "이순자 어르신",
         baseBpm: 17.1,
         baseStatus: "warning",
+        room: {
+          w: 5.0,
+          d: 5.4,
+          typeLabel: "다세대 침실·주방형 (5.0 × 5.4m)",
+          floorColor: "#f2eff6",
+          floorZones: [],
+          windows: [{ wall: "left", start: 1.2, end: 2.7 }],
+          radars: [
+            { x: 0.25, z: 0.25, aimX: 4.5, aimZ: 4.9, name: "Radar #1" },
+            { x: 4.75, z: 5.15, aimX: 0.5, aimZ: 0.5, name: "Radar #2" }
+          ],
+          items: [
+            { kind: "box", x: 0.35, z: 0.40, w: 1.10, d: 0.58, h: 1.10, color: "#cfc9de" },
+            { kind: "bed", orient: "z", x: 3.05, z: 0.45, w: 1.50, d: 1.95, h: 0.48, color: "#d8d3e8", blanket: "#c4bce0" },
+            { kind: "box", x: 0.35, z: 3.80, w: 1.85, d: 0.65, h: 0.76, color: "#d4dce8" },
+            { kind: "box", x: 3.55, z: 3.90, w: 0.85, d: 0.65, h: 0.62, color: "#dfe6f0" }
+          ],
+          zones: [
+            { text: "침실 구역", x: 3.80, z: 2.78 },
+            { text: "주방·식사 구역", x: 1.40, z: 4.95 }
+          ]
+        },
+        path: [
+          [2.25, 1.65], [2.15, 2.75], [2.85, 3.35],
+          [2.65, 2.25], [2.25, 1.65]
+        ],
+        speed: 0.34,
         report: {
           report_generated_at: "2026-11-09 09:00:00",
           analysis_period: { previous_7days: "2026-10-26 ~ 2026-11-01", current_7days: "2026-11-02 ~ 2026-11-08" },
@@ -1801,8 +1977,51 @@
         id: "CARE-004",
         subjectId: 4,
         name: "최영호 어르신",
+        hasFallScenario: true,
         baseBpm: 16.6,
         baseStatus: "normal",
+        room: {
+          w: 6.2,
+          d: 4.8,
+          typeLabel: "침실·욕실 인접형 (6.2 × 4.8m) · 낙상 집중 관제",
+          floorColor: "#eef1f6",
+          floorZones: [
+            { x: 4.55, z: 0.0, w: 1.65, d: 1.85, fill: "#dfecf8", stroke: "#b7cfe5" }
+          ],
+          windows: [{ wall: "back", start: 0.8, end: 2.2 }],
+          radars: [
+            { x: 0.25, z: 4.55, aimX: 5.5, aimZ: 0.6, name: "Radar #1" },
+            { x: 5.95, z: 0.25, aimX: 0.7, aimZ: 4.2, name: "Radar #2" }
+          ],
+          items: [
+            { kind: "box", x: 2.35, z: 0.40, w: 1.28, d: 0.58, h: 0.68, color: "#d5dfed" },
+            { kind: "partition", x: 4.55, z: 0.0, w: 0.14, d: 0.95, h: 1.10, color: "#c2cfe0" },
+            { kind: "bed", orient: "z", x: 0.35, z: 2.20, w: 1.45, d: 1.95, h: 0.48, color: "#d0dceb", blanket: "#b9cce4" },
+            { kind: "box", x: 4.90, z: 3.45, w: 0.85, d: 0.75, h: 0.48, color: "#cdd8e7" }
+          ],
+          zones: [
+            { text: "침실 구역", x: 1.08, z: 4.46 },
+            { text: "욕실 구역", x: 5.35, z: 1.25 },
+            { text: "거실 통로", x: 3.35, z: 4.35 }
+          ]
+        },
+        fallScenario: {
+          cycleSec: 15.0,
+          walkEndSec: 5.2,
+          fallEndSec: 6.4,
+          recoverStartSec: 13.6,
+          walkPath: [
+            [2.25, 3.35],
+            [2.85, 2.85],
+            [3.45, 2.25],
+            [3.85, 1.85]
+          ],
+          fallSpot: { x: 3.92, z: 1.82 }
+        },
+        path: [
+          [2.25, 3.35], [2.85, 2.85], [3.45, 2.25], [3.85, 1.85]
+        ],
+        speed: 0.45,
         report: {
           report_generated_at: "2026-11-09 09:00:00",
           analysis_period: { previous_7days: "2026-10-26 ~ 2026-11-01", current_7days: "2026-11-02 ~ 2026-11-08" },
@@ -1815,8 +2034,8 @@
           },
           time_of_day_warning_distribution: { dawn_00_06: 0, day_06_18: 1, night_18_24: 0, most_vulnerable_time: "낮(06~18시)" },
           summary_findings: [
-            "최근 7일 중 낙상 의심(FALL_SUSPECTED) 응급 이력이 1건 기록되었으며 이후 주간 활동량이 20.2% 감소했습니다.",
-            "보행 안정성 및 거동 불편 여부에 대한 생활지원사 대면 점검이 필요합니다."
+            "욕실 입구 통로에서 급격 하강 후 무동작 지속에 따른 낙상 의심(FALL_SUSPECTED) 응급 이력이 감지되었습니다.",
+            "낙상 이후 주간 활동량이 전주 대비 20.2% 감소하여 생활지원사 우선 방문 점검이 권고됩니다."
           ],
           disclaimer: REPORT.disclaimer
         },
@@ -1830,7 +2049,7 @@
           { date: "2026-11-07", value: 16.4 }, { date: "2026-11-08", value: 16.6 }
         ],
         events: [
-          { at: "2026-11-05T14:32:00+09:00", type: "응급 · 낙상 의심 감지 (FALL_SUSPECTED)" }
+          { at: "2026-11-05T14:32:00+09:00", type: "응급 · 욕실 입구 낙상 감지 및 무동작 지속 (FALL_SUSPECTED)" }
         ]
       },
       {
@@ -1839,6 +2058,33 @@
         name: "정옥순 어르신",
         baseBpm: 15.3,
         baseStatus: "normal",
+        room: {
+          w: 5.4,
+          d: 4.2,
+          typeLabel: "소형 단독 주거형 (5.4 × 4.2m)",
+          floorColor: "#f3f1eb",
+          floorZones: [
+            { x: 0.30, z: 3.15, w: 1.15, d: 0.80, fill: "#e6e1d5", stroke: "#cbc4b4" }
+          ],
+          windows: [{ wall: "left", start: 1.0, end: 2.3 }],
+          radars: [
+            { x: 0.25, z: 0.25, aimX: 4.9, aimZ: 3.8, name: "Radar #1" },
+            { x: 5.15, z: 3.95, aimX: 0.5, aimZ: 0.4, name: "Radar #2" }
+          ],
+          items: [
+            { kind: "box", x: 0.35, z: 0.38, w: 1.40, d: 0.55, h: 0.78, color: "#d5cfc0" },
+            { kind: "bed", orient: "z", x: 3.55, z: 1.75, w: 1.45, d: 1.95, h: 0.48, color: "#ded8c8", blanket: "#ccc4b0" }
+          ],
+          zones: [
+            { text: "침실 구역", x: 4.25, z: 3.96 },
+            { text: "현관 구역", x: 0.88, z: 3.60 }
+          ]
+        },
+        path: [
+          [2.95, 2.65], [2.45, 1.85], [1.55, 2.15],
+          [1.45, 2.85], [2.35, 2.95], [2.95, 2.65]
+        ],
+        speed: 0.38,
         report: {
           report_generated_at: "2026-11-09 09:00:00",
           analysis_period: { previous_7days: "2026-10-26 ~ 2026-11-01", current_7days: "2026-11-02 ~ 2026-11-08" },
@@ -1872,8 +2118,13 @@
       id: preset.id,
       subjectId: preset.subjectId,
       name: preset.name,
+      hasFallScenario: Boolean(preset.hasFallScenario),
       baseBpm: preset.baseBpm,
       baseStatus: preset.baseStatus,
+      room: preset.room,
+      path: preset.path,
+      speed: preset.speed,
+      fallScenario: preset.fallScenario || null,
       report: JSON.parse(JSON.stringify(preset.report)),
       daily: preset.daily.map(d => ({ ...d })),
       frame: null,
@@ -1891,6 +2142,7 @@
     let dailyDemo = false;
     let moveDemo = true;
     let backendOnline = false;
+    let lastSimPhase = "";
     let demoTime = 0;
     let viewMode = "iso";
 
@@ -1980,21 +2232,32 @@
           `${resident.name} ${resident.id}`.toLowerCase().includes(query)
         )
         .map(({ resident, index }) => {
-          const priorityTag = /^HIGH\b/i.test(resident.report?.care_priority || "")
-            ? "우선 방문 권고"
-            : "정기 관찰";
+          const isHigh = /^HIGH\b/i.test(resident.report?.care_priority || "");
+          const pillMarkup = resident.hasFallScenario
+            ? '<span class="priority-pill danger">우선 방문 · 낙상</span>'
+            : isHigh
+              ? '<span class="priority-pill">우선 방문</span>'
+              : "";
+          const subLabel = resident.hasFallScenario
+            ? "낙상 집중 관제 · 우선 방문 권고"
+            : isHigh
+              ? "실시간 관제 · 우선 방문 권고"
+              : "실시간 관제 · 정기 관찰";
           const status = connected(resident)
-            ? `실시간 감지 중 · ${priorityTag}`
-            : `관제 연결됨 · ${priorityTag}`;
+            ? `센서 수신 중 · ${isHigh ? "우선 방문" : "정기 관찰"}`
+            : subLabel;
 
           return `
             <button
-              class="resident-button ${index === selectedIndex ? "selected" : ""}"
+              class="resident-button ${isHigh ? "priority-high" : ""} ${index === selectedIndex ? "selected" : ""}"
               data-resident="${index}"
               aria-pressed="${index === selectedIndex}"
             >
-              <strong>${escapeHTML(resident.name)}</strong>
-              <small>${escapeHTML(resident.id)}</small>
+              <div class="resident-name-row">
+                <strong>${escapeHTML(resident.name)}</strong>
+                ${pillMarkup}
+              </div>
+              <small>${escapeHTML(resident.id)} · ${escapeHTML(resident.room.w.toFixed(1))}×${escapeHTML(resident.room.d.toFixed(1))}m</small>
               <div class="resident-status">${status}</div>
             </button>
           `;
@@ -2013,7 +2276,8 @@
       selectedIndex = Number(button.dataset.resident);
       dailyDemo = false;
       if (!connected(residents[selectedIndex])) moveDemo = true;
-      demoTime = selectedIndex * 2.3;
+      demoTime = residents[selectedIndex].hasFallScenario ? 3.0 : 0;
+      lastSimPhase = "";
       recordPage = 0;
 
       renderAll();
@@ -2130,19 +2394,16 @@
     function renderLive() {
       const resident = currentResident();
       const online = connected(resident);
-      const simPos = !online && moveDemo ? getDemoPosition(demoTime) : null;
-      const simBpm = !online && moveDemo
-        ? Number(((resident.baseBpm || 16.2) + Math.sin(demoTime * 0.9) * 0.4).toFixed(1))
-        : null;
+      const simState = !online && moveDemo ? getSimulatedResidentState(resident, demoTime) : null;
       const effectiveStatus = online
         ? (resident.frame?.status || "normal")
-        : (moveDemo ? (resident.baseStatus || "normal") : "unknown");
+        : (simState ? simState.status : "unknown");
       const effectiveBpm = online
         ? resident.frame?.breath_rate_bpm
-        : simBpm;
+        : (simState ? simState.bpm : null);
       const effectivePos = online
         ? resident.frame?.position
-        : simPos;
+        : (simState ? simState.position : null);
 
       const labels = {
         normal: "정상",
@@ -2152,16 +2413,28 @@
       };
 
       $("selectedName").textContent = resident.name;
-      $("selectedId").textContent = resident.id;
+      $("selectedId").textContent = `${resident.id} · ${resident.room.typeLabel}`;
+
+      $("spaceCaption").innerHTML =
+        `${escapeHTML(resident.room.typeLabel)} · 대각선 듀얼 레이더 교차 배치<br>` +
+        `비접촉·무영상 3D 위치 및 호흡·낙상 실시간 감지`;
 
       const activeFeed = online || moveDemo;
       $("connectionBadge").textContent = online ? "레이더 실시간 연동" : (moveDemo ? "실시간 모니터링" : "대기");
-      $("connectionBadge").className = activeFeed ? "badge blue" : "badge";
+      $("connectionBadge").className = effectiveStatus === "emergency"
+        ? "badge red"
+        : (activeFeed ? "badge blue" : "badge");
 
-      $("liveBadge").textContent = activeFeed ? "감지 중" : "대기";
+      $("liveBadge").textContent = effectiveStatus === "emergency"
+        ? "응급 알림 발송"
+        : (activeFeed ? "감지 중" : "대기");
+      $("liveBadge").className = effectiveStatus === "emergency"
+        ? "badge red"
+        : (effectiveStatus === "warning" ? "badge orange" : "badge");
       $("liveBadge").dataset.status = effectiveStatus;
 
-      $("currentState").textContent = labels[effectiveStatus] || "정상";
+      $("stateCard").dataset.alert = effectiveStatus;
+      $("currentState").textContent = simState?.stateText || labels[effectiveStatus] || "정상";
 
       $("liveBreath").textContent = numeric(effectiveBpm)
         ? `${effectiveBpm.toFixed(1)} 회/분`
@@ -2180,17 +2453,19 @@
 
       $("spaceConnection").textContent = online
         ? "레이더 센서 수신 중"
-        : (moveDemo ? "실시간 추적 활성" : "일시정지");
+        : (simState?.phase === "fallen" ? "낙상 감지 · 응급 추적 중" : (moveDemo ? "듀얼 레이더 추적 활성" : "일시정지"));
 
       $("spaceBadge").textContent = online
         ? "LIVE 센서"
-        : (moveDemo ? "실시간 추적" : "일시정지");
+        : (simState?.phase === "fallen" ? "낙상 응급" : (moveDemo ? "실시간 추적" : "일시정지"));
 
-      $("spaceBadge").className = activeFeed ? "badge blue" : "badge";
+      $("spaceBadge").className = simState?.phase === "fallen"
+        ? "badge red"
+        : (activeFeed ? "badge blue" : "badge");
 
       $("spaceStatus").textContent = online
         ? "60GHz mmWave 레이더 실시간 좌표·호흡 수신 중"
-        : (moveDemo ? "실내 3D 공간 위치 및 호흡 상태 모니터링 중" : "위치 추적 일시정지됨");
+        : (simState?.spaceNote || (moveDemo ? "대각선 듀얼 레이더 3D 위치 및 호흡 모니터링 중" : "위치 추적 일시정지됨"));
 
       $("demoMoveButton").textContent = moveDemo
         ? "Ⅱ 추적 일시정지"
@@ -2679,8 +2954,8 @@
         `
           <h3>통합 돌봄 관제 흐름</h3>
           <p style="margin-top:15px;">
-            좌측 목록에서 담당 어르신을 선택하고 상단 5개 탭을 통해 실시간 공간 위치,
-            14일 호흡수 추이, 주간 건강 리포트, 자동 분석 소견을 한 화면에서 확인합니다.
+            좌측 목록에서 담당 어르신(우선 방문 권고 강조 표시)을 선택하고 상단 5개 탭을 통해
+            가구별 맞춤형 3D 공간 위치, 14일 호흡수 추이, 주간 건강 리포트를 한 화면에서 확인합니다.
           </p>
           <p style="margin-top:15px;">
             하단 주요 지표 카드를 클릭하면 전주 대비 상세 증감 내역이 표시됩니다.
@@ -2699,16 +2974,16 @@
     $("sensorGuideButton").addEventListener("click", () => {
       showDialog("센서 및 신호처리 규격", [
         `
-          <h3>60GHz mmWave 비접촉 센싱 (TI IWR6843ISK)</h3>
+          <h3>대각선 듀얼 60GHz mmWave 레이더 (TI IWR6843ISK)</h3>
           <p style="margin-top:15px;">
-            카메라 영상이나 웨어러블 착용 없이 실내 3D 포인트 클라우드와 흉부 미세 변위 위상 신호를 수집하며,
+            서로 마주 보는 대각선 모서리에 2대의 레이더를 교차 배치해 가구·신체 가려짐 사각지대를 해소하며,
             PC 5단계 파이프라인(DBSCAN · 3D Kalman · Phase Unwrap · 0.1~0.5Hz BPF · FFT/Peak Hybrid)으로 처리합니다.
           </p>
         `,
         `
-          <h3>다중 조건 상태 분류 및 DB 연동</h3>
+          <h3>다중 조건 낙상·호흡 판별 및 DB 연동</h3>
           <p style="margin-top:15px;">
-            하강 속도·자세·무동작 지속시간·분당 호흡수를 결합해 <strong>정상 · 주의 · 응급</strong> 3단계로 판별하며,
+            하강 속도·높이 궤적·하강 후 자세·무동작 지속시간·분당 호흡수를 결합해 <strong>정상 · 주의 · 응급</strong> 3단계로 판별하며,
             FastAPI 서버(<code>/api/v1/realtime-stream</code>) 및 PostgreSQL 시계열 DB와 실시간 연동됩니다.
           </p>
         `
@@ -2743,19 +3018,26 @@
     }
 
     function project(x, z, height = 0) {
-      const scale = Math.min(roomWidth / 12, roomHeight / 7.4);
+      const room = currentResident().room;
+      const rw = room.w;
+      const rd = room.d;
+      const span = Math.max(rw + rd, 10.4);
+      const scale = Math.min(roomWidth / (span * 1.14), roomHeight / (span * 0.72));
 
       if (viewMode === "top") {
+        const topScale = Math.min(roomWidth / (rw + 2.0), roomHeight / (rd + 1.9));
         return [
-          roomWidth / 2 + (x - 3) * scale * 1.1,
-          roomHeight * 0.56 + (z - 2.5) * scale * 1.1
+          roomWidth / 2 + (x - rw / 2) * topScale,
+          roomHeight * 0.57 + (z - rd / 2) * topScale
         ];
       }
 
+      const cx = rw / 2;
+      const cz = rd / 2;
       return [
-        roomWidth / 2 + (x - z - 0.5) * scale,
-        roomHeight * 0.6 +
-          (x + z - 5.5) * scale * 0.43 -
+        roomWidth / 2 + ((x - cx) - (z - cz)) * scale,
+        roomHeight * 0.62 +
+          ((x - cx) + (z - cz)) * scale * 0.43 -
           height * scale
       ];
     }
@@ -2790,29 +3072,57 @@
       roomContext.stroke();
     }
 
-    function furniture(x, z, width, depth, height, color) {
-      if (viewMode === "iso") {
+    function box3D(x, z, width, depth, baseH, topH, topColor, frontColor = "#c4d0e0", rightColor = "#b5c5da") {
+      if (viewMode === "iso" && topH > baseH) {
         polygon([
-          [x, z + depth, 0],
-          [x + width, z + depth, 0],
-          [x + width, z + depth, height],
-          [x, z + depth, height]
-        ], "#c4d0e0");
+          [x, z + depth, baseH],
+          [x + width, z + depth, baseH],
+          [x + width, z + depth, topH],
+          [x, z + depth, topH]
+        ], frontColor, "#b0bfd3");
 
         polygon([
-          [x + width, z, 0],
-          [x + width, z + depth, 0],
-          [x + width, z + depth, height],
-          [x + width, z, height]
-        ], "#b5c5da");
+          [x + width, z, baseH],
+          [x + width, z + depth, baseH],
+          [x + width, z + depth, topH],
+          [x + width, z, topH]
+        ], rightColor, "#a4b4c9");
       }
 
       polygon([
-        [x, z, height],
-        [x + width, z, height],
-        [x + width, z + depth, height],
-        [x, z + depth, height]
-      ], color);
+        [x, z, topH],
+        [x + width, z, topH],
+        [x + width, z + depth, topH],
+        [x, z + depth, topH]
+      ], topColor, "#bac7d9");
+    }
+
+    function drawBed(item) {
+      const { x, z, w, d, color, blanket, orient } = item;
+      // 1) 프레임 (0 ~ 0.26m)
+      box3D(x, z, w, d, 0, 0.26, color, "#bcc9db", "#adbcd0");
+      // 2) 매트리스 (0.26 ~ 0.40m) — 프레임 위에 깔끔히 적층되어 측면 겹침 없음
+      box3D(x + 0.06, z + 0.06, w - 0.12, d - 0.12, 0.26, 0.40, "#f9fbff", "#dfe7f2", "#d2ddeb");
+      if (orient === "x") {
+        // 가로 침대: 왼쪽 베개 + 오른쪽 이불
+        box3D(x + 0.14, z + 0.16, 0.36, d - 0.32, 0.40, 0.48, "#e2ecf8", "#cbd9ea", "#bfcfe3");
+        box3D(x + 0.72, z + 0.08, w - 0.80, d - 0.16, 0.40, 0.45, blanket || "#bdcfe8", "#aebfd8", "#a1b4cf");
+      } else {
+        // 세로 침대: 위쪽 베개 + 아래쪽 이불
+        box3D(x + 0.16, z + 0.14, w - 0.32, 0.36, 0.40, 0.48, "#e2ecf8", "#cbd9ea", "#bfcfe3");
+        box3D(x + 0.08, z + 0.78, w - 0.16, d - 0.86, 0.40, 0.45, blanket || "#bdcfe8", "#aebfd8", "#a1b4cf");
+      }
+    }
+
+    function drawRoomItem(item) {
+      if (item.kind === "bed") {
+        drawBed(item);
+      } else if (item.kind === "partition") {
+        const h = viewMode === "iso" ? item.h : 0.08;
+        box3D(item.x, item.z, item.w, item.d, 0, h, "#dde5f0", "#c3cfe0", "#b3c2d6");
+      } else {
+        box3D(item.x, item.z, item.w, item.d, 0, item.h, item.color);
+      }
     }
 
     function roomLabel(text, x, z, height = 0, color = "#505a74") {
@@ -2823,64 +3133,189 @@
       roomContext.fillText(text, point[0], point[1]);
     }
 
-    function drawSensor(x, z, name) {
-      const height = viewMode === "iso" ? 1.75 : 0;
+    function drawSensorMarker(radar, isSecond = false) {
+      const { x, z, name } = radar;
+      const height = viewMode === "iso" ? 1.72 : 0;
       const point = project(x, z, height);
+      const dotColor = isSecond ? "#0f766e" : "#1751d0";
 
-      if (viewMode === "iso") {
-        polygon([
-          [x, z, height],
-          [Math.max(0, x - 1.5), Math.min(5, z + 2.5), 0],
-          [Math.min(6, x + 1.5), Math.min(5, z + 2.5), 0]
-        ], "rgba(23,81,208,0.05)", null);
+      if (viewMode === "iso" && x > 0.6 && z > 0.6) {
+        roomContext.save();
+        roomContext.setLineDash([3, 3]);
+        roomLine([x, z, 0], [x, z, height], "#94a3b8");
+        roomContext.restore();
       }
 
       roomContext.beginPath();
-      roomContext.arc(point[0], point[1], 5, 0, Math.PI * 2);
-      roomContext.fillStyle = "#1751d0";
+      roomContext.arc(point[0], point[1], 6, 0, Math.PI * 2);
+      roomContext.fillStyle = dotColor;
       roomContext.fill();
+      roomContext.lineWidth = 2;
+      roomContext.strokeStyle = "#ffffff";
+      roomContext.stroke();
 
-      roomLabel(name, x, z, height + 0.3);
+      roomLabel(name, x, z, height + 0.28, dotColor);
     }
 
-    function getDemoPosition(time) {
-      const path = [
-        [2.2, 3.7],
-        [3.3, 3.6],
-        [4.2, 2.9],
-        [4.2, 1.7],
-        [3.2, 2.0],
-        [2.6, 2.9],
-        [2.2, 3.7]
-      ];
-
-      const progress = (time * 0.42) % (path.length - 1);
-      const index = Math.floor(progress);
-      const fraction = progress - index;
-
+    function interpolatePath(path, progress) {
+      const clamped = Math.max(0, Math.min(path.length - 1.0001, progress));
+      const index = Math.floor(clamped);
+      const fraction = clamped - index;
       return {
-        x: path[index][0] +
-          (path[index + 1][0] - path[index][0]) * fraction,
-        z: path[index][1] +
-          (path[index + 1][1] - path[index][1]) * fraction
+        x: path[index][0] + (path[index + 1][0] - path[index][0]) * fraction,
+        z: path[index][1] + (path[index + 1][1] - path[index][1]) * fraction
       };
     }
 
-    function drawPerson(position, label, status) {
-      const foot = project(position.x, position.z, 0);
-      const head = viewMode === "top"
-        ? [foot[0], foot[1] - 30]
-        : project(position.x, position.z, 1.05);
+    function getSimulatedResidentState(resident, time) {
+      if (resident.fallScenario) {
+        const fs = resident.fallScenario;
+        const t = ((time % fs.cycleSec) + fs.cycleSec) % fs.cycleSec;
+        const segCount = fs.walkPath.length - 1;
 
+        if (t < fs.walkEndSec) {
+          const walkProgress = (t / fs.walkEndSec) * segCount;
+          return {
+            phase: "walking",
+            status: "normal",
+            stateText: "정상 (보행 중)",
+            bpm: Number((resident.baseBpm + Math.sin(t * 1.1) * 0.4).toFixed(1)),
+            position: interpolatePath(fs.walkPath, walkProgress),
+            fallProgress: 0,
+            spaceNote: "대각선 듀얼 레이더 실시간 보행 궤적 추적 중"
+          };
+        }
+
+        if (t < fs.fallEndSec) {
+          const fp = (t - fs.walkEndSec) / (fs.fallEndSec - fs.walkEndSec);
+          const endWalk = fs.walkPath[fs.walkPath.length - 1];
+          return {
+            phase: "falling",
+            status: "warning",
+            stateText: "주의 (급격 하강 감지)",
+            bpm: Number((19.8 + fp * 2.2).toFixed(1)),
+            position: {
+              x: endWalk[0] + (fs.fallSpot.x - endWalk[0]) * fp,
+              z: endWalk[1] + (fs.fallSpot.z - endWalk[1]) * fp
+            },
+            fallProgress: fp,
+            spaceNote: "⚠️ Z축 높이 급감 및 하강 속도 임계치 초과 감지"
+          };
+        }
+
+        if (t < fs.recoverStartSec) {
+          const downSec = (t - fs.fallEndSec).toFixed(1);
+          return {
+            phase: "fallen",
+            status: "emergency",
+            stateText: "응급 (낙상 감지)",
+            bpm: Number((22.4 + Math.sin(t * 2.5) * 0.5).toFixed(1)),
+            position: { x: fs.fallSpot.x, z: fs.fallSpot.z },
+            fallProgress: 1,
+            spaceNote: `🚨 욕실 입구 낙상 판정 · 바닥 무동작 ${downSec}초 지속 (보호자 긴급 알림 발송)`
+          };
+        }
+
+        const rp = (t - fs.recoverStartSec) / (fs.cycleSec - fs.recoverStartSec);
+        const startPt = fs.walkPath[0];
+        return {
+          phase: "walking",
+          status: "normal",
+          stateText: "정상 (관제 재개)",
+          bpm: resident.baseBpm,
+          position: {
+            x: fs.fallSpot.x + (startPt[0] - fs.fallSpot.x) * rp,
+            z: fs.fallSpot.z + (startPt[1] - fs.fallSpot.z) * rp
+          },
+          fallProgress: 0,
+          spaceNote: "시연 경로 재시작 중"
+        };
+      }
+
+      const path = resident.path;
+      const segs = path.length - 1;
+      const progress = ((time * (resident.speed || 0.42)) % segs + segs) % segs;
+      const st = resident.baseStatus || "normal";
+      return {
+        phase: "walking",
+        status: st,
+        stateText: st === "warning" ? "주의 (새벽 호흡 변동)" : "정상",
+        bpm: Number(((resident.baseBpm || 16.0) + Math.sin(time * 0.9) * 0.4).toFixed(1)),
+        position: interpolatePath(path, progress),
+        fallProgress: 0,
+        spaceNote: "대각선 듀얼 레이더 3D 위치 및 호흡 모니터링 중"
+      };
+    }
+
+    function drawPerson(position, label, status, fallProgress = 0, pulseTime = 0) {
       const color = status === "emergency"
         ? "#c1232c"
         : status === "warning"
           ? "#c24e00"
           : "#1751d0";
 
+      if (fallProgress >= 0.45) {
+        const center = project(position.x, position.z, 0.08);
+        const headPt = project(position.x - 0.42, position.z + 0.18, 0.12 * (1 - fallProgress) + 0.08);
+        const hipPt = project(position.x + 0.08, position.z - 0.04, 0.06);
+        const legPt1 = project(position.x + 0.48, position.z - 0.20, 0.05);
+        const legPt2 = project(position.x + 0.44, position.z + 0.08, 0.05);
+
+        const pulse = (pulseTime * 1.6) % 1;
+        roomContext.beginPath();
+        roomContext.ellipse(center[0], center[1], 24 + pulse * 26, 12 + pulse * 13, 0, 0, Math.PI * 2);
+        roomContext.strokeStyle = `rgba(193, 35, 44, ${(0.75 * (1 - pulse)).toFixed(2)})`;
+        roomContext.lineWidth = 2.5;
+        roomContext.stroke();
+
+        roomContext.beginPath();
+        roomContext.ellipse(center[0], center[1], 28, 13, 0, 0, Math.PI * 2);
+        roomContext.fillStyle = "rgba(193, 35, 44, 0.16)";
+        roomContext.fill();
+        roomContext.strokeStyle = color;
+        roomContext.lineWidth = 1.8;
+        roomContext.stroke();
+
+        roomContext.strokeStyle = color;
+        roomContext.lineCap = "round";
+        roomContext.lineWidth = 7;
+        roomContext.beginPath();
+        roomContext.moveTo(headPt[0], headPt[1]);
+        roomContext.lineTo(hipPt[0], hipPt[1]);
+        roomContext.stroke();
+
+        roomContext.lineWidth = 3.5;
+        roomContext.beginPath();
+        roomContext.moveTo(hipPt[0], hipPt[1]);
+        roomContext.lineTo(legPt1[0], legPt1[1]);
+        roomContext.moveTo(hipPt[0], hipPt[1]);
+        roomContext.lineTo(legPt2[0], legPt2[1]);
+        roomContext.moveTo((headPt[0] + hipPt[0]) / 2, (headPt[1] + hipPt[1]) / 2);
+        roomContext.lineTo(headPt[0] + 6, headPt[1] + 13);
+        roomContext.stroke();
+
+        roomContext.beginPath();
+        roomContext.arc(headPt[0] - 5, headPt[1] - 2, 6.5, 0, Math.PI * 2);
+        roomContext.fillStyle = color;
+        roomContext.fill();
+
+        roomContext.lineCap = "butt";
+        roomContext.font = "bold 14px 'Malgun Gothic', sans-serif";
+        roomContext.textAlign = "center";
+        roomContext.fillStyle = "#c1232c";
+        roomContext.fillText(`🚨 ${label} · 낙상 감지!`, center[0], center[1] - 24);
+        return;
+      }
+
+      const bodyHeight = 1.05 * (1 - fallProgress * 0.55);
+      const foot = project(position.x, position.z, 0);
+      const head = viewMode === "top"
+        ? [foot[0], foot[1] - 30 * (1 - fallProgress * 0.4)]
+        : project(position.x, position.z, bodyHeight);
+
       roomContext.beginPath();
       roomContext.ellipse(foot[0], foot[1], 20, 9, 0, 0, Math.PI * 2);
-      roomContext.fillStyle = "rgba(23,81,208,0.10)";
+      roomContext.fillStyle = status === "warning" ? "rgba(194,78,0,0.12)" : "rgba(23,81,208,0.10)";
       roomContext.fill();
       roomContext.strokeStyle = color;
       roomContext.lineWidth = 1.5;
@@ -2922,75 +3357,93 @@
     function drawRoom() {
       if (!roomWidth || !roomHeight) return;
 
+      const resident = currentResident();
+      const room = resident.room;
+      const rw = room.w;
+      const rd = room.d;
+
       roomContext.clearRect(0, 0, roomWidth, roomHeight);
 
       polygon([
         [0, 0, 0],
-        [6, 0, 0],
-        [6, 5, 0],
-        [0, 5, 0]
-      ], "#eaf0f6");
+        [rw, 0, 0],
+        [rw, rd, 0],
+        [0, rd, 0]
+      ], room.floorColor || "#eaf0f6");
+
+      // 욕실/현관 등 바닥 구역 타일 표시
+      (room.floorZones || []).forEach(fz => {
+        polygon([
+          [fz.x, fz.z, 0.005],
+          [fz.x + fz.w, fz.z, 0.005],
+          [fz.x + fz.w, fz.z + fz.d, 0.005],
+          [fz.x, fz.z + fz.d, 0.005]
+        ], fz.fill, fz.stroke);
+      });
 
       if (viewMode === "iso") {
         polygon([
           [0, 0, 0],
-          [6, 0, 0],
-          [6, 0, 2],
+          [rw, 0, 0],
+          [rw, 0, 2],
           [0, 0, 2]
         ], "#e0e7ef");
 
         polygon([
           [0, 0, 0],
-          [0, 5, 0],
-          [0, 5, 2],
+          [0, rd, 0],
+          [0, rd, 2],
           [0, 0, 2]
         ], "#edf1f6");
 
-        polygon([
-          [0.6, 0, 0.8],
-          [2.1, 0, 0.8],
-          [2.1, 0, 1.6],
-          [0.6, 0, 1.6]
-        ], "#fafdff");
-
-        roomLine([1.35, 0, 0.8], [1.35, 0, 1.6], "#c0ccdd");
+        (room.windows || []).forEach(win => {
+          if (win.wall === "back") {
+            const mid = (win.start + win.end) / 2;
+            polygon([
+              [win.start, 0, 0.8],
+              [win.end, 0, 0.8],
+              [win.end, 0, 1.6],
+              [win.start, 0, 1.6]
+            ], "#fafdff");
+            roomLine([mid, 0, 0.8], [mid, 0, 1.6], "#c0ccdd");
+          } else if (win.wall === "left") {
+            const mid = (win.start + win.end) / 2;
+            polygon([
+              [0, win.start, 0.8],
+              [0, win.end, 0.8],
+              [0, win.end, 1.6],
+              [0, win.start, 1.6]
+            ], "#fafdff");
+            roomLine([0, mid, 0.8], [0, mid, 1.6], "#c0ccdd");
+          }
+        });
       }
 
-      for (let x = 1; x < 6; x++) {
-        roomLine([x, 0, 0], [x, 5, 0]);
+      for (let x = 1; x < rw; x++) {
+        roomLine([x, 0, 0], [x, rd, 0]);
       }
 
-      for (let z = 1; z < 5; z++) {
-        roomLine([0, z, 0], [6, z, 0]);
+      for (let z = 1; z < rd; z++) {
+        roomLine([0, z, 0], [rw, z, 0]);
       }
 
-      furniture(0.35, 2.5, 1.5, 2, 0.35, "#d2deed");
-      furniture(0.42, 2.57, 1.36, 1.85, 0.46, "#f8fbff");
-      furniture(0.55, 2.72, 1.1, 0.4, 0.51, "#dce7f6");
-      furniture(0.43, 3.65, 1.34, 0.75, 0.52, "#bdcfe8");
+      // 1) 바닥 그리드 위로 이동 궤적 점선 먼저 렌더링
 
-      furniture(4.3, 0.5, 1.3, 0.65, 0.8, "#d5dfed");
-      furniture(4.7, 1.45, 0.5, 0.5, 0.42, "#c1d0e5");
-
-      drawSensor(0.15, 0.2, "Radar #1");
-      drawSensor(5.8, 0.2, "Radar #2");
-
-      roomLabel("침실 구역", 1.1, 4.85);
-      roomLabel("생활 구역", 4.6, 4.7);
-
-      const resident = currentResident();
       const frame = connected(resident) ? resident.frame : null;
+      const simState = !frame && moveDemo ? getSimulatedResidentState(resident, demoTime) : null;
+      const position = frame?.position || simState?.position || null;
+      const status = frame ? frame.status : (simState?.status || resident.baseStatus || "normal");
+      const fallProgress = frame ? 0 : (simState?.fallProgress || 0);
 
-      const position = frame?.position ||
-        (!frame && moveDemo ? getDemoPosition(demoTime) : null);
-
+      // 2) 이동 궤적 점선 (바닥면)
       const trail = frame
         ? resident.trail
         : moveDemo
-          ? Array.from({ length: 30 }, (_, index) =>
-              getDemoPosition(
-                Math.max(0, demoTime - (29 - index) * 0.1)
-              )
+          ? Array.from({ length: 28 }, (_, index) =>
+              getSimulatedResidentState(
+                resident,
+                Math.max(0, demoTime - (27 - index) * 0.12)
+              ).position
             )
           : [];
 
@@ -3004,22 +3457,47 @@
           else roomContext.lineTo(...projected);
         });
 
-        roomContext.strokeStyle = "#1751d0";
+        roomContext.strokeStyle = status === "emergency" ? "#c1232c" : "#1751d0";
         roomContext.lineWidth = 2;
         roomContext.setLineDash([4, 6]);
         roomContext.stroke();
         roomContext.setLineDash([]);
       }
 
+      // 3) 가구·파티션·인물을 뒤에서 앞으로(Painter's Algorithm 깊이 정렬) 렌더링하여 겹침 완전 제거!
+      const drawables = (room.items || []).map(item => ({
+        depth: (item.x + item.w * 0.5) + (item.z + item.d * 0.5),
+        draw: () => drawRoomItem(item)
+      }));
+
       if (position) {
-        drawPerson(
-          position,
-          resident.name.replace(" 어르신", ""),
-          frame ? frame.status : (resident.baseStatus || "normal")
-        );
-      } else {
-        roomLabel("위치 추적 대기 중", 3.4, 2.8);
+        drawables.push({
+          depth: position.x + position.z + 0.05,
+          draw: () => drawPerson(
+            position,
+            resident.name.replace(" 어르신", ""),
+            status,
+            fallProgress,
+            demoTime
+          )
+        });
       }
+
+      drawables.sort((a, b) => a.depth - b.depth);
+      drawables.forEach(entry => entry.draw());
+
+      if (!position) {
+        roomLabel("위치 추적 대기 중", rw * 0.52, rd * 0.52);
+      }
+
+      // 4) 구역 라벨 및 대각선 레이더 마커를 최상단에 깔끔하게 표시
+      (room.zones || []).forEach(zone => {
+        roomLabel(zone.text, zone.x, zone.z);
+      });
+
+      (room.radars || []).forEach((radar, idx) => {
+        drawSensorMarker(radar, idx === 1);
+      });
     }
 
     $("demoMoveButton").addEventListener("click", () => {
@@ -3055,11 +3533,20 @@
 
       if (
         moveDemo &&
-        !$("dashboard").hidden &&
-        ["overview", "space"].includes(activeTab)
+        !$("dashboard").hidden
       ) {
         demoTime += elapsed;
-        drawRoom();
+        const resident = currentResident();
+        if (!connected(resident)) {
+          const phase = getSimulatedResidentState(resident, demoTime).phase;
+          if (phase !== lastSimPhase) {
+            lastSimPhase = phase;
+            renderLive();
+          }
+        }
+        if (["overview", "space"].includes(activeTab)) {
+          drawRoom();
+        }
       }
 
       requestAnimationFrame(animate);
@@ -3129,20 +3616,22 @@
 
         const position = frame.position ?? null;
 
+        const maxW = resident.room?.w ?? 7;
+        const maxD = resident.room?.d ?? 6;
         if (
           position !== null &&
           (
             !numeric(position.x) ||
             !numeric(position.z) ||
             position.x < 0 ||
-            position.x > 6 ||
+            position.x > maxW ||
             position.z < 0 ||
-            position.z > 5
+            position.z > maxD
           )
         ) {
           return {
             ok: false,
-            error: "좌표 범위는 x: 0–6m, z: 0–5m입니다."
+            error: `좌표 범위는 x: 0–${maxW}m, z: 0–${maxD}m입니다.`
           };
         }
 
@@ -3416,12 +3905,14 @@
     const API_BASE = window.CAPSTONE_API_BASE || "http://127.0.0.1:8000";
     let lastIngestedIso = "";
 
-    function mapRadarToRoom(pos, validCount) {
+    function mapRadarToRoom(pos, validCount, resident) {
       if (!pos || typeof pos.x !== "number") return null;
       if (pos.id == null && (!validCount || validCount <= 0)) return null;
+      const rw = resident?.room?.w ?? 6.0;
+      const rd = resident?.room?.d ?? 5.0;
       const forward = typeof pos.y === "number" ? pos.y : (typeof pos.z === "number" ? pos.z : 2.0);
-      const rx = Math.min(5.8, Math.max(0.2, 3.0 + pos.x));
-      const rz = Math.min(4.8, Math.max(0.2, 0.3 + forward));
+      const rx = Math.min(rw - 0.2, Math.max(0.2, rw / 2 + pos.x));
+      const rz = Math.min(rd - 0.2, Math.max(0.2, 0.3 + forward));
       return { x: Number(rx.toFixed(2)), z: Number(rz.toFixed(2)) };
     }
 
@@ -3446,7 +3937,7 @@
             const iso = data.received_at || new Date().toISOString();
             if (iso !== lastIngestedIso) {
               lastIngestedIso = iso;
-              const roomPos = mapRadarToRoom(f.position, f.valid_point_count);
+              const roomPos = mapRadarToRoom(f.position, f.valid_point_count, resident);
               const br = f.vital && typeof f.vital.breath_rate === "number" && f.vital.breath_rate > 0
                 ? Number(f.vital.breath_rate.toFixed(1))
                 : null;
@@ -3466,7 +3957,6 @@
         backendOnline = false;
       }
 
-      // 로컬 HTTP 서빙 시 realtime_ui_stream.json 직접 폴백 지원 (대상자 1번)
       if (selectedIndex === 0 && location.protocol.startsWith("http")) {
         try {
           const localRes = await fetch("./realtime_ui_stream.json", { cache: "no-store" });
@@ -3483,7 +3973,7 @@
                 window.CareMonitor.ingestFrame({
                   resident_id: "CARE-001",
                   timestamp: new Date().toISOString(),
-                  position: mapRadarToRoom(f.position, f.valid_point_count),
+                  position: mapRadarToRoom(f.position, f.valid_point_count, resident),
                   breath_rate_bpm: br,
                   status: mapStatus(f.status),
                   events: []
