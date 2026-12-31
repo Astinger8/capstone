@@ -1,0 +1,25 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local runtime data & experiment logs
+data/
+experiment_logs/
+*.db
+*.sqlite
+*.sqlite3
+*.jsonl
+*.backup
+realtime_ui_stream.json
+weekly_report_ui.json
+
+# Environment & IDE
+.env
+.env.local
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

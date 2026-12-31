@@ -5,15 +5,17 @@ from pathlib import Path
 
 
 def _configure_windows_libpq() -> None:
-    """Use the PostgreSQL 18 client's libpq when it is installed locally."""
+    """Use a locally installed PostgreSQL client's libpq when available."""
     if os.name != "nt" or os.getenv("PSYCOPG_IMPL", "python") != "python":
         return
     program_files = Path(os.getenv("ProgramFiles", r"C:\Program Files"))
-    pg_bin = program_files / "PostgreSQL" / "18" / "bin"
-    if (pg_bin / "libpq.dll").is_file():
-        # Psycopg's Windows Python implementation discovers libpq through PATH.
-        os.environ["PATH"] = str(pg_bin) + os.pathsep + os.environ.get("PATH", "")
-        os.environ.setdefault("PSYCOPG_IMPL", "python")
+    for major in ("18", "17", "16", "15"):
+        pg_bin = program_files / "PostgreSQL" / major / "bin"
+        if (pg_bin / "libpq.dll").is_file():
+            # Psycopg's Windows Python implementation discovers libpq through PATH.
+            os.environ["PATH"] = str(pg_bin) + os.pathsep + os.environ.get("PATH", "")
+            os.environ.setdefault("PSYCOPG_IMPL", "python")
+            return
 
 
 _configure_windows_libpq()

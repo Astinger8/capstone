@@ -316,7 +316,9 @@ class KalmanTracker3D:
             self.missed_frames = 0
             return self._current_state()
 
-        # (1) Predict 단계
+        # (1) Predict 단계 (미감지 연속 시 관성 폭주 방지를 위해 속도 감쇠 적용)
+        if measurement_xyz is None:
+            self.x[3:, 0] *= 0.78
         self.x = F @ self.x
         self.P = F @ self.P @ F.T + Q
 
@@ -334,10 +336,16 @@ class KalmanTracker3D:
                 self.P = (I - K @ self.H) @ self.P
                 self.missed_frames = 0
             else:
-                # 게이트 밖 이상치 측정(허상/선풍기 등)은 무시
+                # 게이트 밖 이상치 측정(허상/선풍기 등)은 무시하고 속도 감쇠
+                self.x[3:, 0] *= 0.78
                 self.missed_frames += 1
         else:
             self.missed_frames += 1
+
+        # 비정상 속도 폭주 상한 클램핑 (실내 최대 이동 속도 ~3.0 m/s)
+        vel_norm = float(np.linalg.norm(self.x[3:, 0]))
+        if vel_norm > 3.0:
+            self.x[3:, 0] *= (3.0 / vel_norm)
 
         if self.missed_frames > self.max_missed_frames:
             self.reset()
@@ -352,6 +360,7 @@ class KalmanTracker3D:
             "y": 0.0,
             "z": 0.0,
             "speed": 0.0,
+            "horiz_speed": 0.0,
             "range_m": 0.0,
             "range_bin": 0,
             "is_moving": False,
@@ -361,6 +370,7 @@ class KalmanTracker3D:
         px, py, pz = float(self.x[0, 0]), float(self.x[1, 0]), float(self.x[2, 0])
         vx, vy, vz = float(self.x[3, 0]), float(self.x[4, 0]), float(self.x[5, 0])
         speed = float(math.sqrt(vx * vx + vy * vy + vz * vz))
+        horiz_speed = float(math.hypot(vx, vy))
         range_m = float(math.sqrt(px * px + py * py + pz * pz))
         range_bin = int(round(range_m / self.range_resolution)) if self.range_resolution > 0 else 0
         return {
@@ -369,6 +379,7 @@ class KalmanTracker3D:
             "y": round(py, 2),
             "z": round(pz, 2),
             "speed": round(speed, 2),
+            "horiz_speed": round(horiz_speed, 2),
             "range_m": round(range_m, 2),
             "range_bin": range_bin,
             "is_moving": bool(speed > 0.15),

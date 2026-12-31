@@ -1,0 +1,2701 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>후점핑 | 가구별 맞춤형 2D/3D 공간 배치 스튜디오</title>
+  <style>
+    :root {
+      --primary: #1751d0;
+      --primary-dark: #1241a6;
+      --primary-light: #edf3ff;
+      --teal: #0f766e;
+      --teal-light: #e6f7f5;
+      --purple: #7c3aed;
+      --purple-light: #f3ecff;
+      --background: #f2f5fa;
+      --surface: #ffffff;
+      --surface-alt: #f8fafd;
+      --text: #1e2433;
+      --muted: #556078;
+      --border: #dde3ee;
+      --orange: #c24e00;
+      --orange-light: #fff3ea;
+      --red: #c1232c;
+      --red-light: #ffecef;
+      --green: #1f7a4c;
+      --green-light: #e8f7ef;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--background);
+      color: var(--text);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    button, input, select { font: inherit; }
+    button { cursor: pointer; color: inherit; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .app {
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: 62px minmax(0, 1fr);
+    }
+
+    /* ── Topbar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: -1px;
+      color: var(--primary-dark);
+    }
+    .brand-sub {
+      padding-left: 14px;
+      border-left: 1px solid var(--border);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #eef1f7;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .pill.live { background: var(--green-light); color: var(--green); }
+    .pill.blue { background: var(--primary-light); color: var(--primary-dark); }
+    .pill::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .spacer { flex: 1; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--primary-light);
+      border-color: #a9c1f0;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn.primary:hover:not(:disabled) { background: var(--primary-dark); }
+    .btn.active {
+      background: var(--primary-light);
+      border-color: #8eb0ef;
+      color: var(--primary-dark);
+    }
+    .btn.danger {
+      color: var(--red);
+      border-color: #efc2c6;
+      background: #fff7f8;
+    }
+    .btn.danger:hover:not(:disabled) { background: var(--red-light); }
+    .btn.sm { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
+
+    /* ── Main 3-Column Workspace ── */
+    .workspace {
+      display: grid;
+      grid-template-columns: 274px minmax(0, 1fr) 318px;
+      gap: 12px;
+      padding: 12px;
+      min-height: 0;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .scroll-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .scroll-body::-webkit-scrollbar { width: 7px; }
+    .scroll-body::-webkit-scrollbar-thumb { background: #c5d1e3; border-radius: 99px; }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+    .section-title small { font-weight: 600; color: var(--muted); font-size: 11.5px; }
+
+    .divider { height: 1px; background: var(--border); margin: 2px 0; }
+
+    /* ── Left Sidebar: Residents, Templates, Palette ── */
+    .resident-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 190px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .resident-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      text-align: left;
+    }
+    .resident-item.selected {
+      background: var(--primary-light);
+      border-color: #93b3ef;
+      box-shadow: inset 4px 0 var(--primary);
+    }
+    .resident-item strong { display: block; font-size: 13.5px; }
+    .resident-item span { display: block; font-size: 11.5px; color: var(--muted); }
+
+    .template-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+    .tpl-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #fff;
+      text-align: left;
+    }
+    .tpl-btn:hover { background: var(--primary-light); border-color: #a9c1f0; }
+    .tpl-btn.active { border-color: var(--primary); background: var(--primary-light); }
+    .tpl-btn strong { font-size: 12.5px; }
+    .tpl-btn small { font-size: 11px; color: var(--muted); line-height: 1.3; }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .pal-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 7px 8px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #fff;
+      text-align: left;
+    }
+    .pal-btn:hover { background: var(--primary-light); border-color: #a9c1f0; }
+    .pal-btn b { font-size: 12px; }
+    .pal-btn span { font-size: 10.5px; color: var(--muted); }
+
+    /* ── Center Canvas Area ── */
+    .stage-panel {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    .stage-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 9px;
+      background: #e9eef6;
+      gap: 3px;
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .segmented button.active {
+      background: #fff;
+      color: var(--primary-dark);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .canvas-split {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 10px;
+      padding: 10px;
+      min-height: 0;
+      background: #eef2f8;
+    }
+    .canvas-split.only-2d { grid-template-columns: 1fr; }
+    .canvas-split.only-3d { grid-template-columns: 1fr; }
+    .canvas-split.only-2d .pane-3d { display: none; }
+    .canvas-split.only-3d .pane-2d { display: none; }
+
+    .canvas-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .canvas-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #fcfdff;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .canvas-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: #f8fafd;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .canvas-hint {
+      position: absolute;
+      left: 10px;
+      bottom: 8px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .sim-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 14px;
+      border-top: 1px solid var(--border);
+      background: #fff;
+      font-size: 13px;
+    }
+    .sim-banner.normal { background: var(--green-light); color: var(--green); }
+    .sim-banner.warning { background: var(--orange-light); color: var(--orange); }
+    .sim-banner.emergency { background: var(--red-light); color: var(--red); }
+    .sim-banner.audio { background: var(--primary-light); color: var(--primary-dark); }
+
+    /* ── Right Inspector ── */
+    .coverage-card {
+      padding: 11px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .stat-box {
+      padding: 7px 8px;
+      border-radius: 8px;
+      background: #fff;
+      border: 1px solid var(--border);
+    }
+    .stat-box small { display: block; font-size: 10.5px; color: var(--muted); font-weight: 700; }
+    .stat-box strong { display: block; font-size: 16px; font-weight: 800; margin-top: 2px; }
+    .cov-bar {
+      height: 9px;
+      border-radius: 99px;
+      background: #dce3ef;
+      overflow: hidden;
+      display: flex;
+    }
+    .cov-seg-dual { background: var(--purple); }
+    .cov-seg-single { background: var(--primary); }
+    .cov-note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .field.full { grid-column: 1 / -1; }
+    .field label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .field input, .field select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid #cbd4e3;
+      border-radius: 7px;
+      background: #fff;
+      font-size: 13px;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: var(--green-light);
+      color: var(--green);
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .inspector-box {
+      padding: 11px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .empty-inspector {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px dashed #c6d1e3;
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .code-tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+    .code-tabs button {
+      flex: 1;
+      padding: 5px 6px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #f5f7fb;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .code-tabs button.active {
+      background: var(--primary-light);
+      border-color: #9bb8f0;
+      color: var(--primary-dark);
+    }
+    pre.json-preview {
+      margin: 0;
+      padding: 9px;
+      border-radius: 9px;
+      background: #172033;
+      color: #d7e4ff;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      max-height: 220px;
+      overflow: auto;
+      white-space: pre;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: #182742;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 50;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 1180px) {
+      .workspace { grid-template-columns: 240px minmax(0, 1fr) 280px; }
+      .canvas-split { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">후점핑</div>
+      <div class="brand-sub">가구별 맞춤형 2D/3D 공간 배치 스튜디오</div>
+      <span id="storageBadge" class="pill blue">로컬 저장 모드</span>
+      <div class="spacer"></div>
+      <button id="btnBackDashboard" class="btn">← 3D 관제 대시보드</button>
+      <button id="btnNewHousehold" class="btn">+ 새 어르신 집 추가</button>
+      <button id="btnSave" class="btn primary">💾 레이아웃 저장</button>
+      <button id="btnImportJson" class="btn">📥 불러오기</button>
+      <button id="btnExportLayout" class="btn">📤 공간 JSON</button>
+      <button id="btnExportCalib" class="btn">📡 레이더 정합 JSON</button>
+      <input id="fileImportInput" type="file" accept=".json,application/json" hidden>
+    </header>
+
+    <div class="workspace">
+      <!-- ───────── LEFT: 대상자 목록 · 템플릿 · 팔레트 ───────── -->
+      <aside class="panel">
+        <div class="scroll-body">
+          <div>
+            <div class="section-title">
+              <span>담당 어르신 가구 목록</span>
+              <small id="householdCount">5가구</small>
+            </div>
+            <div id="householdList" class="resident-list"></div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div>
+            <div class="section-title">
+              <span>① 집 모양 템플릿 적용</span>
+              <small>다각형 지원</small>
+            </div>
+            <div id="templateList" class="template-grid"></div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div>
+            <div class="section-title">
+              <span>② 가구 · 구역 · 센서 추가</span>
+              <small>클릭 즉시 배치</small>
+            </div>
+            <div class="palette-grid">
+              <button class="pal-btn" data-add-item="bed"><b>🛏️ 침대</b><span>자동 rest_zone</span></button>
+              <button class="pal-btn" data-add-item="sofa"><b>🛋️ 소파</b><span>자동 rest_zone</span></button>
+              <button class="pal-btn" data-add-item="wardrobe"><b>🚪 옷장·장롱</b><span>레이더 가려짐 반영</span></button>
+              <button class="pal-btn" data-add-item="table"><b>🪑 식탁·책상</b><span>일반 가구</span></button>
+              <button class="pal-btn" data-add-item="partition"><b>🧱 가벽·파티션</b><span>레이더 가려짐 반영</span></button>
+              <button class="pal-btn" data-add-zone="bathroom_audio"><b>🚿 욕실 (음향)</b><span>충격음·비명 연계</span></button>
+              <button class="pal-btn" data-add-zone="danger"><b>⚠️ 낙상 주의구역</b><span>문턱·미끄럼 구간</span></button>
+              <button class="pal-btn" data-add-zone="entry"><b>🚪 현관 출입구</b><span>외출·귀가 구역</span></button>
+              <button class="pal-btn" id="btnAddRadar" style="grid-column: 1 / -1;"><b>📡 mmWave 레이더 추가 (최대 2대)</b><span>교차 배치 시 사각지대 실시간 계산</span></button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div>
+            <div class="section-title">
+              <span>③ 가구 기본 정보 &amp; 치수 조절</span>
+            </div>
+            <div class="form-grid">
+              <div class="field full">
+                <label for="metaName">어르신 성함</label>
+                <input id="metaName" type="text" placeholder="예: 홍길동 어르신">
+              </div>
+              <div class="field">
+                <label for="metaSubjectId">대상자 ID</label>
+                <input id="metaSubjectId" type="number" min="1" step="1">
+              </div>
+              <div class="field">
+                <label for="metaRoomName">공간 이름</label>
+                <input id="metaRoomName" type="text" placeholder="안방·거실">
+              </div>
+              <div class="field">
+                <label for="scaleWidth">전체 가로 (m)</label>
+                <input id="scaleWidth" type="number" min="2.5" max="12" step="0.2">
+              </div>
+              <div class="field">
+                <label for="scaleDepth">전체 세로 (m)</label>
+                <input id="scaleDepth" type="number" min="2.5" max="12" step="0.2">
+              </div>
+            </div>
+            <div style="display:flex; gap:6px; margin-top:8px;">
+              <button id="btnApplyScale" class="btn sm" style="flex:1;">치수 비율 적용</button>
+              <button id="btnDeleteHousehold" class="btn sm danger">가구 삭제</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ───────── CENTER: 2D 평면 편집 + 3D 실시간 미리보기 ───────── -->
+      <main class="panel stage-panel">
+        <div class="stage-toolbar">
+          <div class="segmented" role="group" aria-label="화면 구성">
+            <button data-split="both" class="active">2D + 3D 동시</button>
+            <button data-split="only-2d">2D 평면 편집</button>
+            <button data-split="only-3d">3D 입체 미리보기</button>
+          </div>
+          <button id="toggleFov" class="btn sm active">📡 시야각·사각지대</button>
+          <button id="toggleRest" class="btn sm active">🛡️ 휴식(오탐방지) 구역</button>
+          <button id="toggleSnap" class="btn sm active">🧲 0.1m 스냅</button>
+          <div class="spacer"></div>
+          <button id="btnSimToggle" class="btn sm">🚶 낙상·오탐 테스트</button>
+          <button id="btnSimFall" class="btn sm danger" hidden>🚨 현재 위치 눕기/낙상 시험</button>
+        </div>
+
+        <div id="canvasSplit" class="canvas-split">
+          <!-- 2D Editor -->
+          <section class="canvas-card pane-2d">
+            <div class="canvas-card-header">
+              <span>2D 평면 배치 편집기 <small id="roomAreaBadge" style="color:var(--muted); font-weight:600;"></small></span>
+              <span style="font-size:11.5px; color:var(--muted); font-weight:600;">벽 모서리 드래그 · 변(+) 클릭 시 꼭짓점 추가</span>
+            </div>
+            <div id="wrap2d" class="canvas-wrap">
+              <canvas id="canvas2d"></canvas>
+              <div class="canvas-hint" id="hint2d">가구·레이더·벽 꼭짓점을 드래그해 집 모양을 맞추세요. 레이더 끝점(화살표)으로 시야 방향을 회전합니다.</div>
+            </div>
+          </section>
+
+          <!-- 3D Live Isometric Preview -->
+          <section class="canvas-card pane-3d">
+            <div class="canvas-card-header">
+              <span>3D 실시간 관제 미리보기</span>
+              <div class="segmented" role="group" aria-label="3D 시점">
+                <button id="btnIsoView" class="active">등각 3D</button>
+                <button id="btnTopView">평면 Top</button>
+              </div>
+            </div>
+            <div id="wrap3d" class="canvas-wrap">
+              <canvas id="canvas3d"></canvas>
+              <div class="canvas-hint">편집 결과가 즉시 3D 관제 화면과 알고리즘 설정에 반영됩니다.</div>
+            </div>
+          </section>
+        </div>
+
+        <div id="simBanner" class="sim-banner">
+          <span>💡 <strong>팁:</strong> 침대나 소파를 배치하면 <code>FallConfig.rest_zones</code>가 자동 생성되어 취침·휴식 중 낙상 오탐을 차단합니다. 상단 <strong>[🚶 낙상·오탐 테스트]</strong>로 구역별 판정을 직접 시험해 보세요.</span>
+        </div>
+      </main>
+
+      <!-- ───────── RIGHT: 커버리지 분석 · 속성 편집 · 연동 JSON ───────── -->
+      <aside class="panel">
+        <div class="scroll-body">
+          <div class="coverage-card">
+            <div class="section-title" style="margin-bottom:0;">
+              <span>📡 레이더 커버리지 &amp; 사각지대 분석</span>
+              <small id="radarCountLabel">2대 배치</small>
+            </div>
+            <div class="stat-row">
+              <div class="stat-box">
+                <small>전체 감지율</small>
+                <strong id="statCovered" style="color:var(--primary);">0%</strong>
+              </div>
+              <div class="stat-box">
+                <small>2대 교차 정합</small>
+                <strong id="statDual" style="color:var(--purple);">0%</strong>
+              </div>
+              <div class="stat-box">
+                <small>사각지대</small>
+                <strong id="statBlind" style="color:var(--orange);">0%</strong>
+              </div>
+            </div>
+            <div class="cov-bar" aria-label="레이더 커버리지 비율">
+              <div id="barDual" class="cov-seg-dual" style="width:0%"></div>
+              <div id="barSingle" class="cov-seg-single" style="width:0%"></div>
+            </div>
+            <div id="coverageAdvice" class="cov-note"></div>
+          </div>
+
+          <div>
+            <div class="section-title">
+              <span>선택 요소 속성 편집</span>
+              <small id="selectionTypeBadge">미선택</small>
+            </div>
+            <div id="inspectorArea"></div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div>
+            <div class="section-title">
+              <span>알고리즘 연동 설정 (자동 생성)</span>
+              <button id="btnCopyJson" class="btn sm">📋 복사</button>
+            </div>
+            <div class="code-tabs">
+              <button data-json-tab="fall" class="active">FallConfig</button>
+              <button data-json-tab="radar">Radar 정합</button>
+              <button data-json-tab="full">전체 JSON</button>
+            </div>
+            <pre id="jsonPreview" class="json-preview"></pre>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    "use strict";
+
+    /* =========================================================================
+       1. 상수 · 표준 주거 템플릿 · 초기 5가구(기존 프리셋 보존 + 다각형 확장)
+       ========================================================================= */
+    const STORAGE_KEY = "whojumping_custom_room_layouts_v1";
+    const RADAR_MAX_RANGE_M = 5.0;
+    const RADAR_HALF_FOV_DEG = 70.0;
+    const REST_MARGIN_M = 0.12;
+
+    const TEMPLATES = [
+      {
+        id: "studio_rect",
+        title: "원룸 직사각형 (기본형)",
+        desc: "침실·생활공간 일체형 (6.0 × 5.0m)",
+        floor_color: "#eaf0f6",
+        polygon: [[0, 0], [6.0, 0], [6.0, 5.0], [0, 5.0]],
+        items: [
+          { id: "bed-1", kind: "bed", label: "침대", orient: "y", x: 0.35, y: 2.45, w: 1.45, d: 2.10, h: 0.50, is_rest_zone: true },
+          { id: "table-1", kind: "table", label: "식탁·책상", x: 4.20, y: 0.45, w: 1.30, d: 0.75, h: 0.74, is_rest_zone: false },
+          { id: "ward-1", kind: "wardrobe", label: "옷장", x: 0.35, y: 0.25, w: 1.40, d: 0.60, h: 1.85, is_rest_zone: false }
+        ],
+        zones: [
+          { id: "z-entry", type: "entry", label: "현관 출입구", x: 4.70, y: 4.00, w: 1.15, d: 0.90 }
+        ],
+        radars: [
+          { source_id: "radar-1", name: "Radar #1", x: 0.20, y: 0.20, aim_x: 4.80, aim_y: 4.20, height_m: 2.0, tilt_deg: 15.0 },
+          { source_id: "radar-2", name: "Radar #2", x: 5.80, y: 4.80, aim_x: 1.00, aim_y: 1.00, height_m: 2.0, tilt_deg: 15.0 }
+        ]
+      },
+      {
+        id: "l_shape_kr",
+        title: "ㄱ자형 (복도·꺾임 구조)",
+        desc: "벽 꺾임 사각지대 대응 다각형 (6.4 × 5.4m)",
+        floor_color: "#eef3f1",
+        polygon: [[0, 0], [6.4, 0], [6.4, 5.4], [3.0, 5.4], [3.0, 2.7], [0, 2.7]],
+        items: [
+          { id: "bed-1", kind: "bed", label: "안방 침대", orient: "x", x: 0.30, y: 0.35, w: 2.00, d: 1.40, h: 0.50, is_rest_zone: true },
+          { id: "sofa-1", kind: "sofa", label: "거실 소파", x: 4.70, y: 2.95, w: 1.35, d: 1.85, h: 0.68, is_rest_zone: true },
+          { id: "table-1", kind: "table", label: "거실 탁자", x: 3.45, y: 3.45, w: 0.90, d: 0.95, h: 0.42, is_rest_zone: false }
+        ],
+        zones: [
+          { id: "z-bath", type: "bathroom_audio", label: "욕실 입구 (음향 연계)", x: 4.95, y: 0.15, w: 1.30, d: 1.25, audio_sensor: true }
+        ],
+        radars: [
+          { source_id: "radar-1", name: "Radar #1", x: 6.20, y: 0.20, aim_x: 0.80, aim_y: 1.40, height_m: 2.0, tilt_deg: 15.0 },
+          { source_id: "radar-2", name: "Radar #2", x: 3.20, y: 5.20, aim_x: 5.60, aim_y: 1.20, height_m: 2.0, tilt_deg: 15.0 }
+        ]
+      },
+      {
+        id: "split_living_bed",
+        title: "거실·안방 분리형 (가벽 포함)",
+        desc: "중간 파티션으로 침실·거실 구분 (6.8 × 4.4m)",
+        floor_color: "#ebf2ef",
+        polygon: [[0, 0], [6.8, 0], [6.8, 4.4], [0, 4.4]],
+        items: [
+          { id: "bed-1", kind: "bed", label: "안방 침대", orient: "x", x: 0.35, y: 0.45, w: 1.95, d: 1.40, h: 0.48, is_rest_zone: true },
+          { id: "part-1", kind: "partition", label: "분리 가벽", x: 3.15, y: 0.00, w: 0.18, d: 2.15, h: 1.90, is_rest_zone: false },
+          { id: "sofa-1", kind: "sofa", label: "거실 소파", x: 4.20, y: 0.45, w: 1.85, d: 0.82, h: 0.65, is_rest_zone: true },
+          { id: "table-1", kind: "table", label: "거실 테이블", x: 4.55, y: 1.80, w: 1.10, d: 0.60, h: 0.40, is_rest_zone: false }
+        ],
+        zones: [
+          { id: "z-entry", type: "entry", label: "현관", x: 5.55, y: 3.45, w: 1.10, d: 0.85 }
+        ],
+        radars: [
+          { source_id: "radar-1", name: "Radar #1", x: 0.20, y: 4.20, aim_x: 3.20, aim_y: 0.80, height_m: 2.0, tilt_deg: 15.0 },
+          { source_id: "radar-2", name: "Radar #2", x: 6.60, y: 4.20, aim_x: 3.80, aim_y: 0.80, height_m: 2.0, tilt_deg: 15.0 }
+        ]
+      },
+      {
+        id: "bath_adjacent",
+        title: "침실·욕실 인접형 (낙상 고위험)",
+        desc: "욕실 문턱 낙상주의 + 음향 센서 연계 (6.2 × 4.8m)",
+        floor_color: "#eef1f6",
+        polygon: [[0, 0], [6.2, 0], [6.2, 4.8], [0, 4.8]],
+        items: [
+          { id: "bed-1", kind: "bed", label: "침대", orient: "y", x: 0.35, y: 2.20, w: 1.45, d: 2.05, h: 0.48, is_rest_zone: true },
+          { id: "part-1", kind: "partition", label: "욕실 벽", x: 4.45, y: 0.00, w: 0.16, d: 1.20, h: 1.90, is_rest_zone: false },
+          { id: "ward-1", kind: "wardrobe", label: "서랍장", x: 2.25, y: 0.30, w: 1.35, d: 0.55, h: 1.15, is_rest_zone: false }
+        ],
+        zones: [
+          { id: "z-bath", type: "bathroom_audio", label: "욕실 (음향·음성 감시)", x: 4.62, y: 0.05, w: 1.52, d: 1.85, audio_sensor: true },
+          { id: "z-danger", type: "danger", label: "욕실 문턱 낙상주의", x: 3.55, y: 1.30, w: 1.05, d: 1.00 }
+        ],
+        radars: [
+          { source_id: "radar-1", name: "Radar #1", x: 0.20, y: 4.60, aim_x: 4.20, aim_y: 1.20, height_m: 2.0, tilt_deg: 15.0 },
+          { source_id: "radar-2", name: "Radar #2", x: 6.00, y: 4.60, aim_x: 1.20, aim_y: 1.80, height_m: 2.0, tilt_deg: 15.0 }
+        ]
+      },
+      {
+        id: "compact_home",
+        title: "소형 단독·다세대 (ㄴ자 돌출형)",
+        desc: "침실 + 돌출 현관 복도 다각형 (5.8 × 4.4m)",
+        floor_color: "#f3f1eb",
+        polygon: [[0, 0], [4.6, 0], [4.6, 2.8], [5.8, 2.8], [5.8, 4.4], [0, 4.4]],
+        items: [
+          { id: "bed-1", kind: "bed", label: "침대", orient: "y", x: 2.85, y: 0.35, w: 1.45, d: 1.95, h: 0.48, is_rest_zone: true },
+          { id: "table-1", kind: "table", label: "주방 싱크·식탁", x: 0.30, y: 0.30, w: 1.50, d: 0.65, h: 0.80, is_rest_zone: false }
+        ],
+        zones: [
+          { id: "z-entry", type: "entry", label: "현관 복도", x: 4.60, y: 2.90, w: 1.15, d: 1.40 }
+        ],
+        radars: [
+          { source_id: "radar-1", name: "Radar #1", x: 0.20, y: 4.20, aim_x: 4.00, aim_y: 1.00, height_m: 2.0, tilt_deg: 15.0 }
+        ]
+      }
+    ];
+
+    function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+    function makeFromTemplate(layoutId, subjectId, subjectName, roomName, tplId) {
+      const tpl = TEMPLATES.find(t => t.id === tplId) || TEMPLATES[0];
+      return {
+        layout_id: layoutId,
+        subject_id: subjectId,
+        subject_name: subjectName,
+        room_name: roomName,
+        template_type: tpl.id,
+        floor_color: tpl.floor_color,
+        ceiling_height_m: 2.4,
+        polygon: clone(tpl.polygon),
+        items: clone(tpl.items),
+        zones: clone(tpl.zones),
+        radars: clone(tpl.radars),
+        updated_at: new Date().toISOString().slice(0, 19).replace("T", " ")
+      };
+    }
+
+    const DEFAULT_HOUSEHOLDS = [
+      makeFromTemplate("CARE-001", 1, "김복순 어르신", "원룸 침실·생활공간", "studio_rect"),
+      makeFromTemplate("CARE-002", 2, "박정수 어르신", "거실·안방 분리형", "split_living_bed"),
+      makeFromTemplate("CARE-003", 3, "이순자 어르신", "ㄱ자형 복도·거실", "l_shape_kr"),
+      makeFromTemplate("CARE-004", 4, "최영호 어르신", "침실·욕실 인접형", "bath_adjacent"),
+      makeFromTemplate("CARE-005", 5, "정옥순 어르신", "소형 단독 ㄴ자형", "compact_home")
+    ];
+
+    /* =========================================================================
+       2. 상태 관리
+       ========================================================================= */
+    let households = loadLocalHouseholds();
+    let selectedHouseholdIdx = 0;
+    let selection = null; // { kind: "item"|"zone"|"radar"|"vertex", index: number }
+    let viewSplit = "both";
+    let view3dMode = "iso"; // "iso" | "top"
+    let showFov = true;
+    let showRestZones = true;
+    let snapEnabled = true;
+    let jsonTab = "fall";
+    let apiOnline = false;
+
+    // Interactive simulation state
+    let simActive = false;
+    let simPerson = { x: 2.6, y: 2.1, fallen: false };
+    let dragState = null;
+
+    const $ = id => document.getElementById(id);
+    const canvas2d = $("canvas2d");
+    const ctx2d = canvas2d.getContext("2d");
+    const canvas3d = $("canvas3d");
+    const ctx3d = canvas3d.getContext("2d");
+    let size2d = { w: 0, h: 0 };
+    let size3d = { w: 0, h: 0 };
+
+    function currentLayout() {
+      return households[selectedHouseholdIdx] || households[0];
+    }
+
+    function loadLocalHouseholds() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (_) {}
+      return clone(DEFAULT_HOUSEHOLDS);
+    }
+
+    function saveLocalHouseholds() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(households));
+      } catch (_) {}
+    }
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    /* =========================================================================
+       3. 기하학 · Raycast FOV · 사각지대 커버리지 · 알고리즘 변환
+       ========================================================================= */
+    function snapVal(v) {
+      return snapEnabled ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
+    }
+
+    function polySignedArea(poly) {
+      let s = 0;
+      for (let i = 0; i < poly.length; i++) {
+        const [x1, y1] = poly[i];
+        const [x2, y2] = poly[(i + 1) % poly.length];
+        s += x1 * y2 - x2 * y1;
+      }
+      return 0.5 * s;
+    }
+
+    function ensureClockwise(poly) {
+      if (poly.length >= 3 && polySignedArea(poly) < 0) poly.reverse();
+      return poly;
+    }
+
+    function getBounds(poly) {
+      let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+      for (const [x, y] of poly) {
+        if (x < xMin) xMin = x;
+        if (x > xMax) xMax = x;
+        if (y < yMin) yMin = y;
+        if (y > yMax) yMax = y;
+      }
+      return {
+        x_min: Number(xMin.toFixed(2)),
+        x_max: Number(xMax.toFixed(2)),
+        y_min: Number(yMin.toFixed(2)),
+        y_max: Number(yMax.toFixed(2)),
+        width: Number((xMax - xMin).toFixed(2)),
+        depth: Number((yMax - yMin).toFixed(2))
+      };
+    }
+
+    function pointInPolygon(x, y, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i];
+        const [xj, yj] = poly[j];
+        const intersect = ((yi > y) !== (yj > y)) &&
+          (x < ((xj - xi) * (y - yi)) / ((yj - yi) + 1e-12) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function yawFromAim(mx, my, ax, ay) {
+      const dx = ax - mx;
+      const dy = ay - my;
+      if (Math.hypot(dx, dy) < 1e-6) return 0;
+      // Matches multi_radar_fusion.py: RadarSensorConfig.yaw_from_aim
+      return Number((Math.atan2(-dx, dy) * 180 / Math.PI).toFixed(2));
+    }
+
+    function getOccluderSegments(layout) {
+      const segs = [];
+      const poly = layout.polygon;
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        segs.push([a[0], a[1], b[0], b[1], "wall"]);
+      }
+      for (const item of layout.items) {
+        const isTall = item.kind === "wardrobe" || item.kind === "partition" || (item.h ?? 0) >= 1.05;
+        if (!isTall) continue;
+        const { x, y, w, d } = item;
+        segs.push([x, y, x + w, y, "obj"]);
+        segs.push([x + w, y, x + w, y + d, "obj"]);
+        segs.push([x + w, y + d, x, y + d, "obj"]);
+        segs.push([x, y + d, x, y, "obj"]);
+      }
+      return segs;
+    }
+
+    function raySegmentHit(ox, oy, dx, dy, x1, y1, x2, y2) {
+      const sx = x2 - x1;
+      const sy = y2 - y1;
+      const denom = dx * sy - dy * sx;
+      if (Math.abs(denom) < 1e-9) return null;
+      const t = ((x1 - ox) * sy - (y1 - oy) * sx) / denom;
+      const u = ((x1 - ox) * dy - (y1 - oy) * dx) / denom;
+      if (t >= 0.04 && u >= 0 && u <= 1) return t;
+      return null;
+    }
+
+    function computeRadarVisibilityPolygon(radar, segs) {
+      const ox = radar.x;
+      const oy = radar.y;
+      const baseAngle = Math.atan2(radar.aim_y - oy, radar.aim_x - ox);
+      const halfRad = RADAR_HALF_FOV_DEG * Math.PI / 180;
+      const steps = 64;
+      const pts = [[ox, oy]];
+      for (let i = 0; i <= steps; i++) {
+        const ang = baseAngle - halfRad + (2 * halfRad * i) / steps;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        let minT = RADAR_MAX_RANGE_M;
+        for (const [x1, y1, x2, y2] of segs) {
+          const hit = raySegmentHit(ox, oy, dx, dy, x1, y1, x2, y2);
+          if (hit !== null && hit < minT) minT = hit;
+        }
+        pts.push([ox + dx * minT, oy + dy * minT]);
+      }
+      return pts;
+    }
+
+    function pointVisibleByRadar(px, py, radar, segs) {
+      const dx = px - radar.x;
+      const dy = py - radar.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > RADAR_MAX_RANGE_M || dist < 0.05) return false;
+      const baseAngle = Math.atan2(radar.aim_y - radar.y, radar.aim_x - radar.x);
+      const ptAngle = Math.atan2(dy, dx);
+      let diff = Math.abs(ptAngle - baseAngle);
+      while (diff > Math.PI) diff = Math.abs(diff - 2 * Math.PI);
+      if (diff > (RADAR_HALF_FOV_DEG * Math.PI / 180)) return false;
+
+      const ux = dx / dist;
+      const uy = dy / dist;
+      for (const [x1, y1, x2, y2] of segs) {
+        const hit = raySegmentHit(radar.x, radar.y, ux, uy, x1, y1, x2, y2);
+        if (hit !== null && hit < dist - 0.06) return false;
+      }
+      return true;
+    }
+
+    function isInsideTallObstacle(px, py, layout) {
+      for (const item of layout.items) {
+        const isTall = item.kind === "wardrobe" || item.kind === "partition" || (item.h ?? 0) >= 1.05;
+        if (isTall && px >= item.x && px <= item.x + item.w && py >= item.y && py <= item.y + item.d) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function analyzeCoverage(layout) {
+      const bounds = getBounds(layout.polygon);
+      const segs = getOccluderSegments(layout);
+      const step = 0.25;
+      let total = 0;
+      let covered = 0;
+      let dual = 0;
+
+      for (let x = bounds.x_min + step / 2; x < bounds.x_max; x += step) {
+        for (let y = bounds.y_min + step / 2; y < bounds.y_max; y += step) {
+          if (!pointInPolygon(x, y, layout.polygon)) continue;
+          if (isInsideTallObstacle(x, y, layout)) continue;
+          total++;
+          let seenCount = 0;
+          for (const radar of layout.radars) {
+            if (pointVisibleByRadar(x, y, radar, segs)) seenCount++;
+          }
+          if (seenCount >= 1) covered++;
+          if (seenCount >= 2) dual++;
+        }
+      }
+      if (total === 0) return { coveredPct: 0, dualPct: 0, blindPct: 100 };
+      const coveredPct = Math.round((covered / total) * 100);
+      const dualPct = Math.round((dual / total) * 100);
+      return { coveredPct, dualPct, blindPct: Math.max(0, 100 - coveredPct) };
+    }
+
+    function extractRestZones(layout) {
+      const out = [];
+      for (const item of layout.items) {
+        if (!item.is_rest_zone) continue;
+        out.push({
+          label: item.label || (item.kind === "bed" ? "침대" : "소파"),
+          source_kind: item.kind,
+          x_min: Number((item.x - REST_MARGIN_M).toFixed(2)),
+          x_max: Number((item.x + item.w + REST_MARGIN_M).toFixed(2)),
+          y_min: Number((item.y - REST_MARGIN_M).toFixed(2)),
+          y_max: Number((item.y + item.d + REST_MARGIN_M).toFixed(2))
+        });
+      }
+      for (const z of layout.zones) {
+        if (z.type !== "rest") continue;
+        out.push({
+          label: z.label || "휴식 구역",
+          source_kind: "zone_rest",
+          x_min: Number(z.x.toFixed(2)),
+          x_max: Number((z.x + z.w).toFixed(2)),
+          y_min: Number(z.y.toFixed(2)),
+          y_max: Number((z.y + z.d).toFixed(2))
+        });
+      }
+      return out;
+    }
+
+    function buildExportPayload(layout) {
+      const bounds = getBounds(layout.polygon);
+      const restZones = extractRestZones(layout);
+      const dangerZones = layout.zones
+        .filter(z => ["bathroom_audio", "danger", "entry"].includes(z.type))
+        .map(z => ({
+          label: z.label,
+          type: z.type,
+          audio_sensor: Boolean(z.audio_sensor || z.type === "bathroom_audio"),
+          x_min: Number(z.x.toFixed(2)),
+          x_max: Number((z.x + z.w).toFixed(2)),
+          y_min: Number(z.y.toFixed(2)),
+          y_max: Number((z.y + z.d).toFixed(2))
+        }));
+
+      const radarCalib = layout.radars.map((r, i) => ({
+        source_id: r.source_id || `radar-${i + 1}`,
+        sensor_height_m: Number((r.height_m ?? 2.0).toFixed(2)),
+        sensor_tilt_deg: Number((r.tilt_deg ?? 15.0).toFixed(1)),
+        yaw_deg: yawFromAim(r.x, r.y, r.aim_x, r.aim_y),
+        offset_xy: [Number(r.x.toFixed(2)), Number(r.y.toFixed(2))],
+        cfg_sensor_height_m: 2.0,
+        cfg_sensor_tilt_deg: 15.0
+      }));
+
+      return {
+        schema_version: "1.0",
+        layout_id: layout.layout_id,
+        subject_id: Number(layout.subject_id),
+        subject_name: layout.subject_name,
+        room_name: layout.room_name,
+        template_type: layout.template_type,
+        floor_color: layout.floor_color,
+        ceiling_height_m: layout.ceiling_height_m ?? 2.4,
+        area_m2: Number(Math.abs(polySignedArea(layout.polygon)).toFixed(2)),
+        bounds,
+        polygon: layout.polygon.map(([x, y]) => [Number(x.toFixed(2)), Number(y.toFixed(2))]),
+        items: clone(layout.items),
+        zones: clone(layout.zones),
+        radars: layout.radars.map((r, idx) => ({
+          ...clone(r),
+          yaw_deg: radarCalib[idx].yaw_deg
+        })),
+        fall_detector_config: {
+          rest_zones: restZones,
+          danger_zones: dangerZones,
+          world_roi: {
+            x_min: Number((bounds.x_min - 0.25).toFixed(2)),
+            x_max: Number((bounds.x_max + 0.25).toFixed(2)),
+            y_min: Number((bounds.y_min - 0.25).toFixed(2)),
+            y_max: Number((bounds.y_max + 0.25).toFixed(2)),
+            z_min: -0.35,
+            z_max: 2.4
+          }
+        },
+        radar_calibration: {
+          updated_at: new Date().toISOString().slice(0, 19).replace("T", " "),
+          radars: radarCalib
+        }
+      };
+    }
+
+    function evaluateSimulationAt(layout, px, py, isFallen) {
+      const inside = pointInPolygon(px, py, layout.polygon);
+      if (!inside) {
+        return { level: "warning", text: "선택한 위치가 실내 다각형 경계 밖입니다. 실내 바닥이나 침대 위를 클릭하세요." };
+      }
+
+      const restZones = extractRestZones(layout);
+      const hitRest = restZones.find(rz => px >= rz.x_min && px <= rz.x_max && py >= rz.y_min && py <= rz.y_max);
+      const hitBath = layout.zones.find(z => z.type === "bathroom_audio" && px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.d);
+      const hitDanger = layout.zones.find(z => z.type === "danger" && px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.d);
+
+      const segs = getOccluderSegments(layout);
+      const observingRadars = layout.radars
+        .filter(r => pointVisibleByRadar(px, py, r, segs))
+        .map(r => r.name || r.source_id);
+
+      if (hitBath) {
+        return {
+          level: "audio",
+          text: isFallen
+            ? `🔊 [${hitBath.label}] 욕실 내 충격음·비명 음향 센서 + "괜찮으세요?" 음성 확인 모듈로 응급 판별 연계 중!`
+            : `🔊 [${hitBath.label}] 욕실 구역 진입 — 레이더 대신 음향·음성 사생활 보호 감시 모드로 전환됩니다.`
+        };
+      }
+
+      if (isFallen) {
+        if (hitRest) {
+          return {
+            level: "normal",
+            text: `✅ 정상 (오탐 차단!): [${hitRest.label}] rest_zone 내부에서 누웠으므로 낙상 경보를 울리지 않고 수면/휴식 호흡 모니터링을 유지합니다.`
+          };
+        }
+        if (observingRadars.length === 0) {
+          return {
+            level: "warning",
+            text: `⚠️ 사각지대 경고! (${px.toFixed(1)}m, ${py.toFixed(1)}m) 바닥 위치가 현재 레이더 시야에 가려져 있습니다. 레이더 위치나 시야 방향을 조정하세요.`
+          };
+        }
+        const extra = hitDanger ? ` · [${hitDanger.label}] 고위험 구간` : "";
+        return {
+          level: "emergency",
+          text: `🚨 응급 낙상 감지 확정! (${px.toFixed(1)}m, ${py.toFixed(1)}m${extra}) — 관측 센서: ${observingRadars.join(" + ")} (${observingRadars.length >= 2 ? "2대 교차 고신뢰" : "단일 관측"})`
+        };
+      }
+
+      if (hitRest) {
+        return {
+          level: "normal",
+          text: `🛏️ [${hitRest.label}] 휴식 구역 위 (${px.toFixed(1)}m, ${py.toFixed(1)}m) · 관측: ${observingRadars.length ? observingRadars.join(" + ") : "사각지대"} — [눕기/낙상 시험]을 눌러 오탐 차단을 확인하세요.`
+        };
+      }
+      return {
+        level: observingRadars.length ? "normal" : "warning",
+        text: observingRadars.length
+          ? `🚶 일반 바닥 통로 (${px.toFixed(1)}m, ${py.toFixed(1)}m) · 관측 센서: ${observingRadars.join(" + ")} — [눕기/낙상 시험]으로 응급 판정을 테스트하세요.`
+          : `⚠️ 사각지대 위치 (${px.toFixed(1)}m, ${py.toFixed(1)}m) · 관측 레이더 0대 — 레이더 각도를 돌리거나 2번째 레이더를 교차 배치해 보세요.`
+      };
+    }
+
+    /* =========================================================================
+       4. 2D 편집 캔버스 렌더링 & 좌표 변환
+       ========================================================================= */
+    function get2DTransform(layout) {
+      const b = getBounds(layout.polygon);
+      const pad = 56;
+      const availW = Math.max(100, size2d.w - pad * 2);
+      const availH = Math.max(100, size2d.h - pad * 2);
+      const scale = Math.min(availW / Math.max(b.width, 2.0), availH / Math.max(b.depth, 2.0));
+      const ox = (size2d.w - b.width * scale) / 2 - b.x_min * scale;
+      const oy = (size2d.h - b.depth * scale) / 2 - b.y_min * scale;
+      return {
+        scale, ox, oy,
+        toPx: (x, y) => [ox + x * scale, oy + y * scale],
+        toWorld: (px, py) => [(px - ox) / scale, (py - oy) / scale]
+      };
+    }
+
+    function draw2D() {
+      if (!size2d.w || !size2d.h) return;
+      const layout = currentLayout();
+      const tf = get2DTransform(layout);
+      const poly = layout.polygon;
+      const b = getBounds(poly);
+      const segs = getOccluderSegments(layout);
+
+      ctx2d.clearRect(0, 0, size2d.w, size2d.h);
+
+      // Background subtle blueprint grid
+      ctx2d.strokeStyle = "#e8eef7";
+      ctx2d.lineWidth = 1;
+      for (let gx = Math.floor(b.x_min) - 1; gx <= Math.ceil(b.x_max) + 1; gx++) {
+        const [px] = tf.toPx(gx, 0);
+        ctx2d.beginPath(); ctx2d.moveTo(px, 0); ctx2d.lineTo(px, size2d.h); ctx2d.stroke();
+      }
+      for (let gy = Math.floor(b.y_min) - 1; gy <= Math.ceil(b.y_max) + 1; gy++) {
+        const [, py] = tf.toPx(0, gy);
+        ctx2d.beginPath(); ctx2d.moveTo(0, py); ctx2d.lineTo(size2d.w, py); ctx2d.stroke();
+      }
+
+      // Room floor polygon
+      ctx2d.save();
+      ctx2d.beginPath();
+      poly.forEach(([x, y], i) => {
+        const [px, py] = tf.toPx(x, y);
+        if (i === 0) ctx2d.moveTo(px, py);
+        else ctx2d.lineTo(px, py);
+      });
+      ctx2d.closePath();
+      ctx2d.fillStyle = layout.floor_color || "#eaf0f6";
+      ctx2d.fill();
+      ctx2d.clip();
+
+      // Clipped 0.5m inner floor grid
+      ctx2d.strokeStyle = "rgba(120, 140, 175, 0.22)";
+      ctx2d.lineWidth = 1;
+      for (let gx = Math.floor(b.x_min * 2) / 2; gx <= b.x_max + 0.5; gx += 0.5) {
+        const [px] = tf.toPx(gx, 0);
+        ctx2d.beginPath(); ctx2d.moveTo(px, 0); ctx2d.lineTo(px, size2d.h); ctx2d.stroke();
+      }
+      for (let gy = Math.floor(b.y_min * 2) / 2; gy <= b.y_max + 0.5; gy += 0.5) {
+        const [, py] = tf.toPx(0, gy);
+        ctx2d.beginPath(); ctx2d.moveTo(0, py); ctx2d.lineTo(size2d.w, py); ctx2d.stroke();
+      }
+
+      // Radar FOV overlays (raycasted & clipped to polygon)
+      if (showFov && layout.radars.length > 0) {
+        layout.radars.forEach((radar, idx) => {
+          const visPoly = computeRadarVisibilityPolygon(radar, segs);
+          ctx2d.beginPath();
+          visPoly.forEach(([vx, vy], i) => {
+            const [px, py] = tf.toPx(vx, vy);
+            if (i === 0) ctx2d.moveTo(px, py);
+            else ctx2d.lineTo(px, py);
+          });
+          ctx2d.closePath();
+          ctx2d.fillStyle = idx === 0 ? "rgba(23, 81, 208, 0.14)" : "rgba(15, 118, 110, 0.15)";
+          ctx2d.fill();
+          ctx2d.strokeStyle = idx === 0 ? "rgba(23, 81, 208, 0.32)" : "rgba(15, 118, 110, 0.32)";
+          ctx2d.lineWidth = 1;
+          ctx2d.stroke();
+        });
+      }
+
+      // Functional zones (bathroom audio, danger, entry, rest)
+      layout.zones.forEach((z, idx) => {
+        const [px, py] = tf.toPx(z.x, z.y);
+        const pw = z.w * tf.scale;
+        const pd = z.d * tf.scale;
+        const isSel = selection?.kind === "zone" && selection.index === idx;
+        let fill = "rgba(219, 234, 254, 0.58)", stroke = "#60a5fa", textCol = "#1d4ed8";
+        if (z.type === "danger") { fill = "rgba(255, 228, 230, 0.62)"; stroke = "#e11d48"; textCol = "#be123c"; }
+        else if (z.type === "entry") { fill = "rgba(230, 225, 213, 0.72)"; stroke = "#a89f8d"; textCol = "#5c5343"; }
+        else if (z.type === "rest") { fill = "rgba(220, 252, 231, 0.55)"; stroke = "#16a34a"; textCol = "#166534"; }
+
+        ctx2d.fillStyle = fill;
+        ctx2d.fillRect(px, py, pw, pd);
+        ctx2d.strokeStyle = isSel ? "#1751d0" : stroke;
+        ctx2d.lineWidth = isSel ? 2.5 : 1.5;
+        ctx2d.setLineDash([5, 4]);
+        ctx2d.strokeRect(px, py, pw, pd);
+        ctx2d.setLineDash([]);
+
+        ctx2d.fillStyle = textCol;
+        ctx2d.font = "700 11.5px 'Malgun Gothic', sans-serif";
+        ctx2d.textAlign = "center";
+        ctx2d.fillText(z.label || z.type, px + pw / 2, py + pd / 2 + 4);
+
+        if (isSel) {
+          drawResizeHandle(ctx2d, px + pw, py + pd);
+        }
+      });
+
+      // Auto-generated rest_zones dashed outline
+      if (showRestZones) {
+        extractRestZones(layout).forEach(rz => {
+          const [px, py] = tf.toPx(rz.x_min, rz.y_min);
+          const pw = (rz.x_max - rz.x_min) * tf.scale;
+          const pd = (rz.y_max - rz.y_min) * tf.scale;
+          ctx2d.save();
+          ctx2d.strokeStyle = "rgba(31, 122, 76, 0.75)";
+          ctx2d.fillStyle = "rgba(31, 122, 76, 0.08)";
+          ctx2d.lineWidth = 1.6;
+          ctx2d.setLineDash([4, 4]);
+          ctx2d.fillRect(px, py, pw, pd);
+          ctx2d.strokeRect(px, py, pw, pd);
+          ctx2d.restore();
+        });
+      }
+
+      // Furniture items
+      layout.items.forEach((item, idx) => {
+        const [px, py] = tf.toPx(item.x, item.y);
+        const pw = item.w * tf.scale;
+        const pd = item.d * tf.scale;
+        const isSel = selection?.kind === "item" && selection.index === idx;
+
+        let fill = "#d5dfed", stroke = "#8fa4c2";
+        if (item.kind === "bed") { fill = "#cfe0f5"; stroke = "#6e93c7"; }
+        else if (item.kind === "sofa") { fill = "#d4ebe3"; stroke = "#67a690"; }
+        else if (item.kind === "wardrobe") { fill = "#cfc8de"; stroke = "#7d719c"; }
+        else if (item.kind === "partition") { fill = "#94a3b8"; stroke = "#475569"; }
+
+        ctx2d.fillStyle = fill;
+        ctx2d.fillRect(px, py, pw, pd);
+        ctx2d.strokeStyle = isSel ? "#1751d0" : stroke;
+        ctx2d.lineWidth = isSel ? 2.8 : 1.5;
+        ctx2d.strokeRect(px, py, pw, pd);
+
+        // Bed pillow hint
+        if (item.kind === "bed") {
+          ctx2d.fillStyle = "#f7fbff";
+          if (item.orient === "x") {
+            ctx2d.fillRect(px + 4, py + 5, Math.max(8, pw * 0.22), Math.max(8, pd - 10));
+          } else {
+            ctx2d.fillRect(px + 5, py + 4, Math.max(8, pw - 10), Math.max(8, pd * 0.22));
+          }
+        }
+
+        ctx2d.fillStyle = "#1e2433";
+        ctx2d.font = "700 11.5px 'Malgun Gothic', sans-serif";
+        ctx2d.textAlign = "center";
+        const tag = item.is_rest_zone ? `${item.label} 🛡️` : item.label;
+        ctx2d.fillText(tag, px + pw / 2, py + pd / 2 + 4);
+
+        if (isSel) {
+          drawResizeHandle(ctx2d, px + pw, py + pd);
+        }
+      });
+
+      ctx2d.restore(); // end floor clip
+
+      // Room walls outline + length labels + midpoint add handles
+      ctx2d.beginPath();
+      poly.forEach(([x, y], i) => {
+        const [px, py] = tf.toPx(x, y);
+        if (i === 0) ctx2d.moveTo(px, py);
+        else ctx2d.lineTo(px, py);
+      });
+      ctx2d.closePath();
+      ctx2d.strokeStyle = "#334155";
+      ctx2d.lineWidth = 3.2;
+      ctx2d.stroke();
+
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const bPt = poly[(i + 1) % poly.length];
+        const len = Math.hypot(bPt[0] - a[0], bPt[1] - a[1]);
+        const [mx, my] = tf.toPx((a[0] + bPt[0]) / 2, (a[1] + bPt[1]) / 2);
+
+        // Edge length badge
+        ctx2d.save();
+        ctx2d.font = "700 11px 'Malgun Gothic', sans-serif";
+        const txt = `${len.toFixed(1)}m`;
+        const tw = ctx2d.measureText(txt).width + 10;
+        ctx2d.fillStyle = "rgba(255,255,255,0.92)";
+        ctx2d.strokeStyle = "#cbd5e1";
+        ctx2d.lineWidth = 1;
+        ctx2d.beginPath();
+        ctx2d.roundRect(mx - tw / 2, my - 19, tw, 16, 5);
+        ctx2d.fill(); ctx2d.stroke();
+        ctx2d.fillStyle = "#334155";
+        ctx2d.textAlign = "center";
+        ctx2d.fillText(txt, mx, my - 7.5);
+
+        // Midpoint '+' vertex-add button
+        ctx2d.beginPath();
+        ctx2d.arc(mx, my, 6.5, 0, Math.PI * 2);
+        ctx2d.fillStyle = "#ffffff";
+        ctx2d.fill();
+        ctx2d.strokeStyle = "#64748b";
+        ctx2d.lineWidth = 1.4;
+        ctx2d.stroke();
+        ctx2d.fillStyle = "#475569";
+        ctx2d.font = "800 11px sans-serif";
+        ctx2d.fillText("+", mx, my + 3.8);
+        ctx2d.restore();
+      }
+
+      // Wall vertices
+      poly.forEach(([x, y], idx) => {
+        const [px, py] = tf.toPx(x, y);
+        const isSel = selection?.kind === "vertex" && selection.index === idx;
+        ctx2d.beginPath();
+        ctx2d.arc(px, py, isSel ? 8 : 6.5, 0, Math.PI * 2);
+        ctx2d.fillStyle = isSel ? "#1751d0" : "#ffffff";
+        ctx2d.fill();
+        ctx2d.strokeStyle = "#1751d0";
+        ctx2d.lineWidth = 2.4;
+        ctx2d.stroke();
+      });
+
+      // Radars + draggable aim handles
+      layout.radars.forEach((r, idx) => {
+        const [px, py] = tf.toPx(r.x, r.y);
+        const [ax, ay] = tf.toPx(r.aim_x, r.aim_y);
+        const col = idx === 0 ? "#1751d0" : "#0f766e";
+        const isSel = selection?.kind === "radar" && selection.index === idx;
+
+        // Shortened boresight line to aim handle (max 1.6m visually if further)
+        ctx2d.save();
+        ctx2d.strokeStyle = col;
+        ctx2d.lineWidth = 2;
+        ctx2d.setLineDash([4, 4]);
+        ctx2d.beginPath(); ctx2d.moveTo(px, py); ctx2d.lineTo(ax, ay); ctx2d.stroke();
+        ctx2d.setLineDash([]);
+
+        // Aim target handle
+        ctx2d.beginPath();
+        ctx2d.arc(ax, ay, 6, 0, Math.PI * 2);
+        ctx2d.fillStyle = "#ffffff";
+        ctx2d.fill();
+        ctx2d.strokeStyle = col;
+        ctx2d.lineWidth = 2.2;
+        ctx2d.stroke();
+
+        // Radar body
+        ctx2d.beginPath();
+        ctx2d.arc(px, py, isSel ? 11 : 9, 0, Math.PI * 2);
+        ctx2d.fillStyle = col;
+        ctx2d.fill();
+        ctx2d.strokeStyle = "#ffffff";
+        ctx2d.lineWidth = 2.5;
+        ctx2d.stroke();
+
+        ctx2d.font = "800 11.5px 'Malgun Gothic', sans-serif";
+        ctx2d.fillStyle = col;
+        ctx2d.textAlign = "center";
+        ctx2d.fillText(r.name || `Radar #${idx + 1}`, px, py - 14);
+        ctx2d.restore();
+      });
+
+      // Simulated elder avatar in 2D
+      if (simActive) {
+        const [px, py] = tf.toPx(simPerson.x, simPerson.y);
+        const ev = evaluateSimulationAt(layout, simPerson.x, simPerson.y, simPerson.fallen);
+        const col = ev.level === "emergency" ? "#c1232c" : (ev.level === "warning" ? "#c24e00" : "#1751d0");
+        ctx2d.save();
+        ctx2d.beginPath();
+        ctx2d.arc(px, py, simPerson.fallen ? 16 : 12, 0, Math.PI * 2);
+        ctx2d.fillStyle = ev.level === "emergency" ? "rgba(193,35,44,0.22)" : "rgba(23,81,208,0.16)";
+        ctx2d.fill();
+        ctx2d.strokeStyle = col;
+        ctx2d.lineWidth = 2.5;
+        ctx2d.stroke();
+
+        ctx2d.beginPath();
+        ctx2d.arc(px, py, 5.5, 0, Math.PI * 2);
+        ctx2d.fillStyle = col;
+        ctx2d.fill();
+
+        ctx2d.font = "800 11.5px 'Malgun Gothic', sans-serif";
+        ctx2d.fillStyle = col;
+        ctx2d.textAlign = "center";
+        ctx2d.fillText(simPerson.fallen ? "🚨 눕기/낙상" : "🚶 테스트 어르신", px, py - 18);
+        ctx2d.restore();
+      }
+    }
+
+    function drawResizeHandle(ctx, px, py) {
+      ctx.save();
+      ctx.fillStyle = "#1751d0";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.fillRect(px - 6, py - 6, 12, 12);
+      ctx.strokeRect(px - 6, py - 6, 12, 12);
+      ctx.restore();
+    }
+
+    /* =========================================================================
+       5. 3D 아이소메트릭 실시간 렌더링 (임의 다각형 자동 벽면 처리!)
+       ========================================================================= */
+    function project3D(x, y, h, layout) {
+      const b = getBounds(layout.polygon);
+      const cx = (b.x_min + b.x_max) / 2;
+      const cy = (b.y_min + b.y_max) / 2;
+      if (view3dMode === "top") {
+        const sc = Math.min(size3d.w / (b.width + 1.8), size3d.h / (b.depth + 1.8));
+        return [size3d.w / 2 + (x - cx) * sc, size3d.h * 0.54 + (y - cy) * sc];
+      }
+      const span = Math.max(b.width + b.depth, 9.5);
+      const sc = Math.min(size3d.w / (span * 1.15), size3d.h / (span * 0.78));
+      return [
+        size3d.w / 2 + ((x - cx) - (y - cy)) * sc,
+        size3d.h * 0.61 + ((x - cx) + (y - cy)) * sc * 0.44 - h * sc
+      ];
+    }
+
+    function poly3D(points, fill, stroke, layout) {
+      ctx3d.beginPath();
+      points.forEach((pt, idx) => {
+        const [px, py] = project3D(pt[0], pt[1], pt[2], layout);
+        if (idx === 0) ctx3d.moveTo(px, py);
+        else ctx3d.lineTo(px, py);
+      });
+      ctx3d.closePath();
+      ctx3d.fillStyle = fill;
+      ctx3d.fill();
+      if (stroke) {
+        ctx3d.strokeStyle = stroke;
+        ctx3d.lineWidth = 1;
+        ctx3d.stroke();
+      }
+    }
+
+    function box3D(x, y, w, d, baseH, topH, topC, frontC, rightC, layout) {
+      if (view3dMode === "iso" && topH > baseH) {
+        poly3D([[x, y + d, baseH], [x + w, y + d, baseH], [x + w, y + d, topH], [x, y + d, topH]], frontC, "#aebcd0", layout);
+        poly3D([[x + w, y, baseH], [x + w, y + d, baseH], [x + w, y + d, topH], [x + w, y, topH]], rightC, "#9fb0c7", layout);
+      }
+      poly3D([[x, y, topH], [x + w, y, topH], [x + w, y + d, topH], [x, y + d, topH]], topC, "#b7c4d7", layout);
+    }
+
+    function draw3D() {
+      if (!size3d.w || !size3d.h) return;
+      const layout = currentLayout();
+      const poly = ensureClockwise(clone(layout.polygon));
+      const b = getBounds(poly);
+
+      ctx3d.clearRect(0, 0, size3d.w, size3d.h);
+
+      // Floor polygon
+      poly3D(poly.map(([x, y]) => [x, y, 0]), layout.floor_color || "#eaf0f6", "#b9c6da", layout);
+
+      // Clipped 1m floor grid
+      ctx3d.save();
+      ctx3d.beginPath();
+      poly.forEach(([x, y], i) => {
+        const [px, py] = project3D(x, y, 0, layout);
+        if (i === 0) ctx3d.moveTo(px, py);
+        else ctx3d.lineTo(px, py);
+      });
+      ctx3d.closePath();
+      ctx3d.clip();
+      ctx3d.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctx3d.lineWidth = 1;
+      for (let gx = Math.ceil(b.x_min); gx < b.x_max; gx++) {
+        const [x1, y1] = project3D(gx, b.y_min, 0, layout);
+        const [x2, y2] = project3D(gx, b.y_max, 0, layout);
+        ctx3d.beginPath(); ctx3d.moveTo(x1, y1); ctx3d.lineTo(x2, y2); ctx3d.stroke();
+      }
+      for (let gy = Math.ceil(b.y_min); gy < b.y_max; gy++) {
+        const [x1, y1] = project3D(b.x_min, gy, 0, layout);
+        const [x2, y2] = project3D(b.x_max, gy, 0, layout);
+        ctx3d.beginPath(); ctx3d.moveTo(x1, y1); ctx3d.lineTo(x2, y2); ctx3d.stroke();
+      }
+      ctx3d.restore();
+
+      // Automatic back-facing wall extrusion for ANY polygon (including L-shape ㄱ/ㄴ)!
+      if (view3dMode === "iso") {
+        const wallEdges = [];
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const c = poly[(i + 1) % poly.length];
+          const dx = c[0] - a[0];
+          const dy = c[1] - a[1];
+          // Clockwise inward normal in y-down coords is (-dy, dx)
+          const nx = -dy;
+          const ny = dx;
+          const isBackWall = (nx + ny) > 0;
+          const midDepth = (a[0] + c[0]) / 2 + (a[1] + c[1]) / 2;
+          wallEdges.push({ a, c, nx, ny, isBackWall, midDepth });
+        }
+        // Draw back walls sorted far-to-near
+        wallEdges
+          .filter(e => e.isBackWall)
+          .sort((u, v) => u.midDepth - v.midDepth)
+          .forEach(e => {
+            const shade = Math.abs(e.ny) >= Math.abs(e.nx) ? "#dfe7f0" : "#ecf1f7";
+            poly3D([[e.a[0], e.a[1], 0], [e.c[0], e.c[1], 0], [e.c[0], e.c[1], 2.0], [e.a[0], e.a[1], 2.0]], shade, "#c2cedf", layout);
+          });
+      }
+
+      // Floor zones
+      layout.zones.forEach(z => {
+        let fill = "#dfecf8", stroke = "#9ec0e6";
+        if (z.type === "danger") { fill = "#ffe5e8"; stroke = "#e69ca5"; }
+        else if (z.type === "entry") { fill = "#e6e1d5"; stroke = "#c7bfb0"; }
+        else if (z.type === "rest") { fill = "#def7e8"; stroke = "#8ad4ab"; }
+        poly3D([[z.x, z.y, 0.01], [z.x + z.w, z.y, 0.01], [z.x + z.w, z.y + z.d, 0.01], [z.x, z.y + z.d, 0.01]], fill, stroke, layout);
+      });
+
+      // Painter's algorithm sorted drawables (items + sim person)
+      const drawables = layout.items.map(item => ({
+        depth: (item.x + item.w * 0.5) + (item.y + item.d * 0.5),
+        draw: () => {
+          if (item.kind === "bed") {
+            box3D(item.x, item.y, item.w, item.d, 0, 0.25, "#cfdced", "#bac8dc", "#a9b9cf", layout);
+            box3D(item.x + 0.06, item.y + 0.06, item.w - 0.12, item.d - 0.12, 0.25, 0.40, "#f9fbff", "#dfe7f2", "#d2ddeb", layout);
+            if (item.orient === "x") {
+              box3D(item.x + 0.14, item.y + 0.14, 0.36, item.d - 0.28, 0.40, 0.49, "#e2ecf8", "#cbd9ea", "#bfcfe3", layout);
+              box3D(item.x + 0.68, item.y + 0.08, item.w - 0.76, item.d - 0.16, 0.40, 0.46, "#bdd0e9", "#aec2dd", "#9fb4d1", layout);
+            } else {
+              box3D(item.x + 0.14, item.y + 0.14, item.w - 0.28, 0.36, 0.40, 0.49, "#e2ecf8", "#cbd9ea", "#bfcfe3", layout);
+              box3D(item.x + 0.08, item.y + 0.68, item.w - 0.16, item.d - 0.76, 0.40, 0.46, "#bdd0e9", "#aec2dd", "#9fb4d1", layout);
+            }
+          } else if (item.kind === "sofa") {
+            box3D(item.x, item.y, item.w, item.d, 0, 0.42, "#cde4dc", "#b5d3c8", "#a2c5b8", layout);
+            box3D(item.x, item.y, item.w, Math.min(0.24, item.d * 0.35), 0.42, 0.74, "#bed9cf", "#a6c7bb", "#95baac", layout);
+          } else if (item.kind === "partition") {
+            const h = view3dMode === "iso" ? (item.h || 1.85) : 0.1;
+            box3D(item.x, item.y, item.w, item.d, 0, h, "#d5dfec", "#bbc8db", "#a8b8ce", layout);
+          } else if (item.kind === "wardrobe") {
+            box3D(item.x, item.y, item.w, item.d, 0, item.h || 1.8, "#d4cde3", "#bfb6d4", "#afa5c7", layout);
+          } else {
+            box3D(item.x, item.y, item.w, item.d, 0, item.h || 0.7, "#d7e1ef", "#c2d0e2", "#b3c3d8", layout);
+          }
+        }
+      }));
+
+      if (simActive) {
+        drawables.push({
+          depth: simPerson.x + simPerson.y + 0.08,
+          draw: () => draw3DPerson(layout)
+        });
+      }
+
+      drawables.sort((a, b2) => a.depth - b2.depth);
+      drawables.forEach(d => d.draw());
+
+      // Zone labels
+      ctx3d.font = "700 12px 'Malgun Gothic', sans-serif";
+      ctx3d.textAlign = "center";
+      layout.zones.forEach(z => {
+        const [lx, ly] = project3D(z.x + z.w / 2, z.y + z.d / 2, 0.04, layout);
+        ctx3d.fillStyle = z.type === "danger" ? "#be123c" : "#334155";
+        ctx3d.fillText(z.label || z.type, lx, ly);
+      });
+
+      // Radar markers in 3D
+      layout.radars.forEach((r, idx) => {
+        const col = idx === 0 ? "#1751d0" : "#0f766e";
+        const rh = view3dMode === "iso" ? Math.min(2.0, r.height_m ?? 2.0) : 0;
+        const [rx, ry] = project3D(r.x, r.y, rh, layout);
+        const [fx, fy] = project3D(r.x, r.y, 0, layout);
+        const [ax, ay] = project3D(r.x + (r.aim_x - r.x) * 0.35, r.y + (r.aim_y - r.y) * 0.35, rh * 0.55, layout);
+
+        ctx3d.save();
+        if (view3dMode === "iso") {
+          ctx3d.setLineDash([3, 3]);
+          ctx3d.strokeStyle = "#94a3b8";
+          ctx3d.beginPath(); ctx3d.moveTo(fx, fy); ctx3d.lineTo(rx, ry); ctx3d.stroke();
+        }
+        ctx3d.setLineDash([4, 4]);
+        ctx3d.strokeStyle = idx === 0 ? "rgba(23,81,208,0.45)" : "rgba(15,118,110,0.45)";
+        ctx3d.lineWidth = 1.6;
+        ctx3d.beginPath(); ctx3d.moveTo(rx, ry); ctx3d.lineTo(ax, ay); ctx3d.stroke();
+        ctx3d.setLineDash([]);
+
+        ctx3d.beginPath();
+        ctx3d.arc(rx, ry, 6.5, 0, Math.PI * 2);
+        ctx3d.fillStyle = col;
+        ctx3d.fill();
+        ctx3d.strokeStyle = "#fff";
+        ctx3d.lineWidth = 2;
+        ctx3d.stroke();
+
+        ctx3d.fillStyle = col;
+        ctx3d.font = "800 12px 'Malgun Gothic', sans-serif";
+        ctx3d.textAlign = "center";
+        ctx3d.fillText(r.name || `Radar #${idx + 1}`, rx, ry - 11);
+        ctx3d.restore();
+      });
+    }
+
+    function draw3DPerson(layout) {
+      const ev = evaluateSimulationAt(layout, simPerson.x, simPerson.y, simPerson.fallen);
+      const col = ev.level === "emergency" ? "#c1232c" : (ev.level === "warning" ? "#c24e00" : "#1751d0");
+      if (simPerson.fallen) {
+        const [cx, cy] = project3D(simPerson.x, simPerson.y, 0.08, layout);
+        const [hx, hy] = project3D(simPerson.x - 0.38, simPerson.y + 0.14, 0.12, layout);
+        const [lx, ly] = project3D(simPerson.x + 0.42, simPerson.y - 0.15, 0.06, layout);
+
+        ctx3d.beginPath();
+        ctx3d.ellipse(cx, cy, 26, 12, 0, 0, Math.PI * 2);
+        ctx3d.fillStyle = ev.level === "emergency" ? "rgba(193,35,44,0.18)" : "rgba(31,122,76,0.15)";
+        ctx3d.fill();
+        ctx3d.strokeStyle = col;
+        ctx3d.lineWidth = 1.8;
+        ctx3d.stroke();
+
+        ctx3d.strokeStyle = col;
+        ctx3d.lineCap = "round";
+        ctx3d.lineWidth = 6;
+        ctx3d.beginPath(); ctx3d.moveTo(hx, hy); ctx3d.lineTo(lx, ly); ctx3d.stroke();
+        ctx3d.beginPath(); ctx3d.arc(hx - 4, hy - 2, 6, 0, Math.PI * 2); ctx3d.fillStyle = col; ctx3d.fill();
+
+        ctx3d.fillStyle = col;
+        ctx3d.font = "800 12.5px 'Malgun Gothic', sans-serif";
+        ctx3d.textAlign = "center";
+        ctx3d.fillText(ev.level === "emergency" ? "🚨 낙상 감지!" : (ev.level === "normal" ? "✅ 침대/소파 휴식" : "⚠️ 사각지대"), cx, cy - 22);
+        return;
+      }
+
+      const [fx, fy] = project3D(simPerson.x, simPerson.y, 0, layout);
+      const [hx, hy] = view3dMode === "top"
+        ? [fx, fy - 24]
+        : project3D(simPerson.x, simPerson.y, 1.05, layout);
+
+      ctx3d.beginPath();
+      ctx3d.ellipse(fx, fy, 16, 7, 0, 0, Math.PI * 2);
+      ctx3d.fillStyle = "rgba(23,81,208,0.12)";
+      ctx3d.fill();
+      ctx3d.strokeStyle = col;
+      ctx3d.lineWidth = 1.5;
+      ctx3d.stroke();
+
+      ctx3d.strokeStyle = col;
+      ctx3d.lineCap = "round";
+      ctx3d.lineWidth = 6;
+      ctx3d.beginPath(); ctx3d.moveTo(hx, hy + 8); ctx3d.lineTo(fx, fy - 12); ctx3d.stroke();
+      ctx3d.beginPath(); ctx3d.arc(hx, hy - 3, 5.5, 0, Math.PI * 2); ctx3d.fillStyle = col; ctx3d.fill();
+
+      ctx3d.fillStyle = "#1e2433";
+      ctx3d.font = "800 12px 'Malgun Gothic', sans-serif";
+      ctx3d.textAlign = "center";
+      ctx3d.fillText("테스트 어르신", hx, hy - 14);
+    }
+
+    /* =========================================================================
+       6. 2D 캔버스 마우스·터치 드래그 상호작용
+       ========================================================================= */
+    function getCanvasPos(ev) {
+      const rect = canvas2d.getBoundingClientRect();
+      return [ev.clientX - rect.left, ev.clientY - rect.top];
+    }
+
+    canvas2d.addEventListener("pointerdown", ev => {
+      const [px, py] = getCanvasPos(ev);
+      const layout = currentLayout();
+      const tf = get2DTransform(layout);
+      const [wx, wy] = tf.toWorld(px, py);
+
+      // 1) Simulation person drag or click-to-move
+      if (simActive) {
+        const [spx, spy] = tf.toPx(simPerson.x, simPerson.y);
+        if (Math.hypot(px - spx, py - spy) <= 18) {
+          dragState = { type: "sim" };
+          canvas2d.setPointerCapture(ev.pointerId);
+          return;
+        }
+        if (pointInPolygon(wx, wy, layout.polygon)) {
+          simPerson.x = snapVal(wx);
+          simPerson.y = snapVal(wy);
+          dragState = { type: "sim" };
+          canvas2d.setPointerCapture(ev.pointerId);
+          renderAll();
+          return;
+        }
+      }
+
+      // 2) Selected item/zone resize handle
+      if (selection?.kind === "item") {
+        const item = layout.items[selection.index];
+        if (item) {
+          const [rx, ry] = tf.toPx(item.x + item.w, item.y + item.d);
+          if (Math.hypot(px - rx, py - ry) <= 11) {
+            dragState = { type: "resize_item", index: selection.index };
+            canvas2d.setPointerCapture(ev.pointerId);
+            return;
+          }
+        }
+      }
+      if (selection?.kind === "zone") {
+        const z = layout.zones[selection.index];
+        if (z) {
+          const [rx, ry] = tf.toPx(z.x + z.w, z.y + z.d);
+          if (Math.hypot(px - rx, py - ry) <= 11) {
+            dragState = { type: "resize_zone", index: selection.index };
+            canvas2d.setPointerCapture(ev.pointerId);
+            return;
+          }
+        }
+      }
+
+      // 3) Radar body & aim handles
+      for (let i = layout.radars.length - 1; i >= 0; i--) {
+        const r = layout.radars[i];
+        const [rx, ry] = tf.toPx(r.x, r.y);
+        const [ax, ay] = tf.toPx(r.aim_x, r.aim_y);
+        if (Math.hypot(px - ax, py - ay) <= 11) {
+          selection = { kind: "radar", index: i };
+          dragState = { type: "radar_aim", index: i };
+          canvas2d.setPointerCapture(ev.pointerId);
+          renderAll();
+          return;
+        }
+        if (Math.hypot(px - rx, py - ry) <= 13) {
+          selection = { kind: "radar", index: i };
+          dragState = { type: "radar_pos", index: i, dx: r.aim_x - r.x, dy: r.aim_y - r.y };
+          canvas2d.setPointerCapture(ev.pointerId);
+          renderAll();
+          return;
+        }
+      }
+
+      // 4) Polygon vertices
+      for (let i = 0; i < layout.polygon.length; i++) {
+        const [vx, vy] = tf.toPx(layout.polygon[i][0], layout.polygon[i][1]);
+        if (Math.hypot(px - vx, py - vy) <= 11) {
+          selection = { kind: "vertex", index: i };
+          dragState = { type: "vertex", index: i };
+          canvas2d.setPointerCapture(ev.pointerId);
+          renderAll();
+          return;
+        }
+      }
+
+      // 5) Midpoint '+' to split edge and add corner
+      for (let i = 0; i < layout.polygon.length; i++) {
+        const a = layout.polygon[i];
+        const c = layout.polygon[(i + 1) % layout.polygon.length];
+        const [mx, my] = tf.toPx((a[0] + c[0]) / 2, (a[1] + c[1]) / 2);
+        if (Math.hypot(px - mx, py - my) <= 10) {
+          const nx = snapVal((a[0] + c[0]) / 2);
+          const ny = snapVal((a[1] + c[1]) / 2);
+          layout.polygon.splice(i + 1, 0, [nx, ny]);
+          layout.template_type = "custom_polygon";
+          selection = { kind: "vertex", index: i + 1 };
+          dragState = { type: "vertex", index: i + 1 };
+          canvas2d.setPointerCapture(ev.pointerId);
+          showToast("벽 꼭짓점이 추가되었습니다. 드래그해서 집 모양을 꺾어 보세요.");
+          renderAll();
+          return;
+        }
+      }
+
+      // 6) Furniture items
+      for (let i = layout.items.length - 1; i >= 0; i--) {
+        const it = layout.items[i];
+        if (wx >= it.x && wx <= it.x + it.w && wy >= it.y && wy <= it.y + it.d) {
+          selection = { kind: "item", index: i };
+          dragState = { type: "item", index: i, offX: wx - it.x, offY: wy - it.y };
+          canvas2d.setPointerCapture(ev.pointerId);
+          renderAll();
+          return;
+        }
+      }
+
+      // 7) Zones
+      for (let i = layout.zones.length - 1; i >= 0; i--) {
+        const z = layout.zones[i];
+        if (wx >= z.x && wx <= z.x + z.w && wy >= z.y && wy <= z.y + z.d) {
+          selection = { kind: "zone", index: i };
+          dragState = { type: "zone", index: i, offX: wx - z.x, offY: wy - z.y };
+          canvas2d.setPointerCapture(ev.pointerId);
+          renderAll();
+          return;
+        }
+      }
+
+      selection = null;
+      renderAll();
+    });
+
+    canvas2d.addEventListener("pointermove", ev => {
+      if (!dragState) return;
+      const [px, py] = getCanvasPos(ev);
+      const layout = currentLayout();
+      const tf = get2DTransform(layout);
+      const [wx, wy] = tf.toWorld(px, py);
+
+      if (dragState.type === "sim") {
+        simPerson.x = snapVal(wx);
+        simPerson.y = snapVal(wy);
+      } else if (dragState.type === "vertex") {
+        layout.polygon[dragState.index] = [snapVal(Math.max(0, Math.min(12, wx))), snapVal(Math.max(0, Math.min(12, wy)))];
+        layout.template_type = "custom_polygon";
+      } else if (dragState.type === "item") {
+        const it = layout.items[dragState.index];
+        it.x = snapVal(wx - dragState.offX);
+        it.y = snapVal(wy - dragState.offY);
+      } else if (dragState.type === "resize_item") {
+        const it = layout.items[dragState.index];
+        it.w = Math.max(0.15, snapVal(wx - it.x));
+        it.d = Math.max(0.15, snapVal(wy - it.y));
+      } else if (dragState.type === "zone") {
+        const z = layout.zones[dragState.index];
+        z.x = snapVal(wx - dragState.offX);
+        z.y = snapVal(wy - dragState.offY);
+      } else if (dragState.type === "resize_zone") {
+        const z = layout.zones[dragState.index];
+        z.w = Math.max(0.4, snapVal(wx - z.x));
+        z.d = Math.max(0.4, snapVal(wy - z.y));
+      } else if (dragState.type === "radar_pos") {
+        const r = layout.radars[dragState.index];
+        r.x = snapVal(wx);
+        r.y = snapVal(wy);
+        r.aim_x = snapVal(r.x + dragState.dx);
+        r.aim_y = snapVal(r.y + dragState.dy);
+      } else if (dragState.type === "radar_aim") {
+        const r = layout.radars[dragState.index];
+        r.aim_x = snapVal(wx);
+        r.aim_y = snapVal(wy);
+      }
+      renderVisualsAndStats();
+    });
+
+    canvas2d.addEventListener("pointerup", () => {
+      if (!dragState) return;
+      dragState = null;
+      saveLocalHouseholds();
+      renderAll();
+    });
+
+    /* =========================================================================
+       7. UI 렌더링 (좌측 목록 · 우측 속성 편집기 · JSON 미리보기)
+       ========================================================================= */
+    function renderHouseholdList() {
+      $("householdCount").textContent = `${households.length}가구`;
+      $("householdList").innerHTML = households.map((h, idx) => {
+        const area = Math.abs(polySignedArea(h.polygon)).toFixed(1);
+        const active = idx === selectedHouseholdIdx ? "selected" : "";
+        return `
+          <button class="resident-item ${active}" data-select-household="${idx}">
+            <div>
+              <strong>${escapeHtml(h.subject_name)}</strong>
+              <span>${escapeHtml(h.layout_id)} · ${escapeHtml(h.room_name)} (${area}m²)</span>
+            </div>
+            <small style="font-weight:800; color:var(--primary);">${h.radars.length}대</small>
+          </button>
+        `;
+      }).join("");
+
+      $("householdList").querySelectorAll("[data-select-household]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          selectedHouseholdIdx = Number(btn.dataset.selectHousehold);
+          selection = null;
+          const b = getBounds(currentLayout().polygon);
+          simPerson = { x: (b.x_min + b.x_max) / 2, y: (b.y_min + b.y_max) / 2, fallen: false };
+          renderAll();
+        });
+      });
+    }
+
+    function renderTemplateList() {
+      const curTpl = currentLayout().template_type;
+      $("templateList").innerHTML = TEMPLATES.map(t => `
+        <button class="tpl-btn ${curTpl === t.id ? "active" : ""}" data-apply-tpl="${t.id}">
+          <strong>${escapeHtml(t.title)}</strong>
+          <small>${escapeHtml(t.desc)}</small>
+        </button>
+      `).join("");
+
+      $("templateList").querySelectorAll("[data-apply-tpl]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const tpl = TEMPLATES.find(t => t.id === btn.dataset.applyTpl);
+          if (!tpl) return;
+          const cur = currentLayout();
+          cur.template_type = tpl.id;
+          cur.floor_color = tpl.floor_color;
+          cur.polygon = clone(tpl.polygon);
+          cur.items = clone(tpl.items);
+          cur.zones = clone(tpl.zones);
+          cur.radars = clone(tpl.radars);
+          selection = null;
+          saveLocalHouseholds();
+          showToast(`"${tpl.title}" 템플릿을 적용했습니다.`);
+          renderAll();
+        });
+      });
+    }
+
+    function renderMetaInputs() {
+      const layout = currentLayout();
+      const b = getBounds(layout.polygon);
+      $("metaName").value = layout.subject_name;
+      $("metaSubjectId").value = layout.subject_id;
+      $("metaRoomName").value = layout.room_name;
+      $("scaleWidth").value = b.width.toFixed(1);
+      $("scaleDepth").value = b.depth.toFixed(1);
+      $("roomAreaBadge").textContent = `(${Math.abs(polySignedArea(layout.polygon)).toFixed(1)} m² · 꼭짓점 ${layout.polygon.length}개)`;
+    }
+
+    function renderInspector() {
+      const layout = currentLayout();
+      const box = $("inspectorArea");
+      const badge = $("selectionTypeBadge");
+
+      if (!selection) {
+        badge.textContent = "미선택";
+        box.innerHTML = `<div class="empty-inspector">2D 평면에서 <strong>가구, 구역, 레이더, 또는 벽 꼭짓점</strong>을 클릭하면 여기서 치수·높이·기울기·오탐방지 여부를 세밀하게 조절할 수 있습니다.</div>`;
+        return;
+      }
+
+      if (selection.kind === "item" && layout.items[selection.index]) {
+        const it = layout.items[selection.index];
+        badge.textContent = "가구";
+        box.innerHTML = `
+          <div class="inspector-box">
+            <div class="form-grid">
+              <div class="field full">
+                <label>가구 이름</label>
+                <input id="edLabel" type="text" value="${escapeHtml(it.label)}">
+              </div>
+              <div class="field">
+                <label>X 위치 (m)</label>
+                <input id="edX" type="number" step="0.1" value="${it.x}">
+              </div>
+              <div class="field">
+                <label>Y 위치 (m)</label>
+                <input id="edY" type="number" step="0.1" value="${it.y}">
+              </div>
+              <div class="field">
+                <label>가로 W (m)</label>
+                <input id="edW" type="number" min="0.15" step="0.1" value="${it.w}">
+              </div>
+              <div class="field">
+                <label>세로 D (m)</label>
+                <input id="edD" type="number" min="0.15" step="0.1" value="${it.d}">
+              </div>
+              <div class="field full">
+                <label>높이 H (m · 1.05m 이상 시 레이더 가려짐 반영)</label>
+                <input id="edH" type="number" min="0.2" max="2.3" step="0.1" value="${it.h ?? 0.5}">
+              </div>
+            </div>
+            <label class="checkbox-row">
+              <input id="edRest" type="checkbox" ${it.is_rest_zone ? "checked" : ""}>
+              낙상 오탐 방지 구역 (rest_zone) 자동 포함
+            </label>
+            <div style="display:flex; gap:6px;">
+              <button id="btnRotateItem" class="btn sm" style="flex:1;">↻ 90° 회전</button>
+              <button id="btnDeleteSelected" class="btn sm danger">삭제</button>
+            </div>
+          </div>
+        `;
+        const syncItem = () => {
+          it.label = $("edLabel").value;
+          it.x = Number($("edX").value) || 0;
+          it.y = Number($("edY").value) || 0;
+          it.w = Math.max(0.15, Number($("edW").value) || 0.5);
+          it.d = Math.max(0.15, Number($("edD").value) || 0.5);
+          it.h = Math.max(0.1, Number($("edH").value) || 0.5);
+          it.is_rest_zone = $("edRest").checked;
+          saveLocalHouseholds();
+          renderVisualsAndStats();
+        };
+        ["edLabel", "edX", "edY", "edW", "edD", "edH", "edRest"].forEach(id => $(id).addEventListener("input", syncItem));
+        $("btnRotateItem").addEventListener("click", () => {
+          const tmp = it.w; it.w = it.d; it.d = tmp;
+          if (it.kind === "bed") it.orient = it.orient === "x" ? "y" : "x";
+          saveLocalHouseholds();
+          renderAll();
+        });
+        $("btnDeleteSelected").addEventListener("click", () => {
+          layout.items.splice(selection.index, 1);
+          selection = null;
+          saveLocalHouseholds();
+          renderAll();
+        });
+        return;
+      }
+
+      if (selection.kind === "zone" && layout.zones[selection.index]) {
+        const z = layout.zones[selection.index];
+        badge.textContent = "기능 구역";
+        box.innerHTML = `
+          <div class="inspector-box">
+            <div class="form-grid">
+              <div class="field full">
+                <label>구역 이름</label>
+                <input id="edZLabel" type="text" value="${escapeHtml(z.label)}">
+              </div>
+              <div class="field full">
+                <label>구역 유형</label>
+                <select id="edZType">
+                  <option value="bathroom_audio" ${z.type === "bathroom_audio" ? "selected" : ""}>🚿 욕실 (음향·음성 센서 연계)</option>
+                  <option value="danger" ${z.type === "danger" ? "selected" : ""}>⚠️ 낙상 주의 구역 (문턱·미끄럼)</option>
+                  <option value="entry" ${z.type === "entry" ? "selected" : ""}>🚪 현관 출입구</option>
+                  <option value="rest" ${z.type === "rest" ? "selected" : ""}>🛡️ 수동 휴식(오탐방지) 구역</option>
+                </select>
+              </div>
+              <div class="field"><label>X (m)</label><input id="edZX" type="number" step="0.1" value="${z.x}"></div>
+              <div class="field"><label>Y (m)</label><input id="edZY" type="number" step="0.1" value="${z.y}"></div>
+              <div class="field"><label>가로 W (m)</label><input id="edZW" type="number" min="0.4" step="0.1" value="${z.w}"></div>
+              <div class="field"><label>세로 D (m)</label><input id="edZD" type="number" min="0.4" step="0.1" value="${z.d}"></div>
+            </div>
+            <button id="btnDeleteSelected" class="btn sm danger">구역 삭제</button>
+          </div>
+        `;
+        const syncZone = () => {
+          z.label = $("edZLabel").value;
+          z.type = $("edZType").value;
+          z.audio_sensor = z.type === "bathroom_audio";
+          z.x = Number($("edZX").value) || 0;
+          z.y = Number($("edZY").value) || 0;
+          z.w = Math.max(0.4, Number($("edZW").value) || 1);
+          z.d = Math.max(0.4, Number($("edZD").value) || 1);
+          saveLocalHouseholds();
+          renderVisualsAndStats();
+        };
+        ["edZLabel", "edZType", "edZX", "edZY", "edZW", "edZD"].forEach(id => $(id).addEventListener("input", syncZone));
+        $("btnDeleteSelected").addEventListener("click", () => {
+          layout.zones.splice(selection.index, 1);
+          selection = null;
+          saveLocalHouseholds();
+          renderAll();
+        });
+        return;
+      }
+
+      if (selection.kind === "radar" && layout.radars[selection.index]) {
+        const r = layout.radars[selection.index];
+        const yaw = yawFromAim(r.x, r.y, r.aim_x, r.aim_y);
+        badge.textContent = r.name || "레이더";
+        box.innerHTML = `
+          <div class="inspector-box">
+            <div class="form-grid">
+              <div class="field full">
+                <label>센서 ID (source_id)</label>
+                <input id="edRSrc" type="text" value="${escapeHtml(r.source_id || "")}">
+              </div>
+              <div class="field"><label>설치 X (m)</label><input id="edRX" type="number" step="0.1" value="${r.x}"></div>
+              <div class="field"><label>설치 Y (m)</label><input id="edRY" type="number" step="0.1" value="${r.y}"></div>
+              <div class="field"><label>설치 높이 (m)</label><input id="edRH" type="number" min="0.5" max="3.0" step="0.1" value="${r.height_m ?? 2.0}"></div>
+              <div class="field"><label>하향 기울기 (°)</label><input id="edRTilt" type="number" min="0" max="45" step="1" value="${r.tilt_deg ?? 15}"></div>
+              <div class="field full">
+                <label>자동 계산된 방위각 (yaw_deg)</label>
+                <input type="text" value="${yaw}° (2D 화살표 끝점 드래그로 회전)" readonly style="background:#f4f7fc; color:var(--primary-dark); font-weight:700;">
+              </div>
+            </div>
+            <button id="btnDeleteSelected" class="btn sm danger" ${layout.radars.length <= 1 ? "disabled" : ""}>레이더 제거</button>
+          </div>
+        `;
+        const syncRadar = () => {
+          r.source_id = $("edRSrc").value.trim() || `radar-${selection.index + 1}`;
+          r.x = Number($("edRX").value) || 0;
+          r.y = Number($("edRY").value) || 0;
+          r.height_m = Number($("edRH").value) || 2.0;
+          r.tilt_deg = Number($("edRTilt").value) || 15;
+          saveLocalHouseholds();
+          renderVisualsAndStats();
+        };
+        ["edRSrc", "edRX", "edRY", "edRH", "edRTilt"].forEach(id => $(id).addEventListener("input", syncRadar));
+        $("btnDeleteSelected").addEventListener("click", () => {
+          if (layout.radars.length <= 1) return;
+          layout.radars.splice(selection.index, 1);
+          selection = null;
+          saveLocalHouseholds();
+          renderAll();
+        });
+        return;
+      }
+
+      if (selection.kind === "vertex" && layout.polygon[selection.index]) {
+        const pt = layout.polygon[selection.index];
+        badge.textContent = `벽 꼭짓점 #${selection.index + 1}`;
+        box.innerHTML = `
+          <div class="inspector-box">
+            <div class="form-grid">
+              <div class="field"><label>꼭짓점 X (m)</label><input id="edVX" type="number" min="0" max="12" step="0.1" value="${pt[0]}"></div>
+              <div class="field"><label>꼭짓점 Y (m)</label><input id="edVY" type="number" min="0" max="12" step="0.1" value="${pt[1]}"></div>
+            </div>
+            <button id="btnDeleteSelected" class="btn sm danger" ${layout.polygon.length <= 3 ? "disabled" : ""}>꼭짓점 삭제 (최소 3개 유지)</button>
+          </div>
+        `;
+        const syncV = () => {
+          pt[0] = Math.max(0, Math.min(12, Number($("edVX").value) || 0));
+          pt[1] = Math.max(0, Math.min(12, Number($("edVY").value) || 0));
+          saveLocalHouseholds();
+          renderVisualsAndStats();
+        };
+        $("edVX").addEventListener("input", syncV);
+        $("edVY").addEventListener("input", syncV);
+        $("btnDeleteSelected").addEventListener("click", () => {
+          if (layout.polygon.length <= 3) return;
+          layout.polygon.splice(selection.index, 1);
+          selection = null;
+          saveLocalHouseholds();
+          renderAll();
+        });
+      }
+    }
+
+    function renderCoverageAndJson() {
+      const layout = currentLayout();
+      const cov = analyzeCoverage(layout);
+      $("radarCountLabel").textContent = `${layout.radars.length}대 배치`;
+      $("statCovered").textContent = `${cov.coveredPct}%`;
+      $("statDual").textContent = `${cov.dualPct}%`;
+      $("statBlind").textContent = `${cov.blindPct}%`;
+      $("barDual").style.width = `${cov.dualPct}%`;
+      $("barSingle").style.width = `${Math.max(0, cov.coveredPct - cov.dualPct)}%`;
+
+      if (cov.blindPct <= 8 && layout.radars.length >= 2) {
+        $("coverageAdvice").textContent = `✅ 우수: 실내 ${cov.coveredPct}%가 감지되며, ${cov.dualPct}%는 2대 교차 정합으로 가려짐 낙상까지 보완됩니다.`;
+      } else if (layout.radars.length === 1) {
+        $("coverageAdvice").textContent = `ℹ️ 단일 레이더 배치 중(사각지대 ${cov.blindPct}%). 대각선 반대 모서리에 Radar #2를 추가하면 가구·꺾임 사각지대를 줄일 수 있습니다.`;
+      } else {
+        $("coverageAdvice").textContent = `⚠️ 사각지대 ${cov.blindPct}% 발견: 2D 평면에서 레이더 위치나 화살표(시야각)를 돌려 어두운 영역을 비추도록 조정해 보세요.`;
+      }
+
+      const payload = buildExportPayload(layout);
+      let shown = payload.fall_detector_config;
+      if (jsonTab === "radar") shown = payload.radar_calibration;
+      else if (jsonTab === "full") shown = payload;
+      $("jsonPreview").textContent = JSON.stringify(shown, null, 2);
+
+      const banner = $("simBanner");
+      if (simActive) {
+        const res = evaluateSimulationAt(layout, simPerson.x, simPerson.y, simPerson.fallen);
+        banner.className = `sim-banner ${res.level}`;
+        banner.innerHTML = `<span>${escapeHtml(res.text)}</span>`;
+      } else {
+        banner.className = "sim-banner";
+        banner.innerHTML = `<span>💡 <strong>원천 단일화(Single Source of Truth):</strong> 침대·소파를 배치하면 3D 화면과 <code>FallConfig.rest_zones</code>(${payload.fall_detector_config.rest_zones.length}개)가 동시 반영됩니다. <strong>[🚶 낙상·오탐 테스트]</strong>로 직접 확인해 보세요.</span>`;
+      }
+    }
+
+    function renderVisualsAndStats() {
+      draw2D();
+      draw3D();
+      renderCoverageAndJson();
+    }
+
+    function renderAll() {
+      renderHouseholdList();
+      renderTemplateList();
+      renderMetaInputs();
+      renderInspector();
+      renderVisualsAndStats();
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    /* =========================================================================
+       8. 버튼 이벤트 & 서버 API(선택 연동) · 내보내기/불러오기
+       ========================================================================= */
+    function resizeCanvases() {
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const r2 = $("wrap2d").getBoundingClientRect();
+      if (r2.width > 0 && r2.height > 0) {
+        size2d = { w: r2.width, h: r2.height };
+        canvas2d.width = Math.round(r2.width * ratio);
+        canvas2d.height = Math.round(r2.height * ratio);
+        ctx2d.setTransform(ratio, 0, 0, ratio, 0, 0);
+      }
+      const r3 = $("wrap3d").getBoundingClientRect();
+      if (r3.width > 0 && r3.height > 0) {
+        size3d = { w: r3.width, h: r3.height };
+        canvas3d.width = Math.round(r3.width * ratio);
+        canvas3d.height = Math.round(r3.height * ratio);
+        ctx3d.setTransform(ratio, 0, 0, ratio, 0, 0);
+      }
+      draw2D();
+      draw3D();
+    }
+
+    document.querySelectorAll("[data-split]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        viewSplit = btn.dataset.split;
+        document.querySelectorAll("[data-split]").forEach(b => b.classList.toggle("active", b === btn));
+        $("canvasSplit").className = `canvas-split ${viewSplit === "both" ? "" : viewSplit}`;
+        requestAnimationFrame(resizeCanvases);
+      });
+    });
+
+    $("btnIsoView").addEventListener("click", () => {
+      view3dMode = "iso";
+      $("btnIsoView").classList.add("active");
+      $("btnTopView").classList.remove("active");
+      draw3D();
+    });
+    $("btnTopView").addEventListener("click", () => {
+      view3dMode = "top";
+      $("btnTopView").classList.add("active");
+      $("btnIsoView").classList.remove("active");
+      draw3D();
+    });
+
+    $("toggleFov").addEventListener("click", () => {
+      showFov = !showFov;
+      $("toggleFov").classList.toggle("active", showFov);
+      draw2D();
+    });
+    $("toggleRest").addEventListener("click", () => {
+      showRestZones = !showRestZones;
+      $("toggleRest").classList.toggle("active", showRestZones);
+      draw2D();
+    });
+    $("toggleSnap").addEventListener("click", () => {
+      snapEnabled = !snapEnabled;
+      $("toggleSnap").classList.toggle("active", snapEnabled);
+    });
+
+    $("btnSimToggle").addEventListener("click", () => {
+      simActive = !simActive;
+      simPerson.fallen = false;
+      const b = getBounds(currentLayout().polygon);
+      if (!pointInPolygon(simPerson.x, simPerson.y, currentLayout().polygon)) {
+        simPerson.x = Number(((b.x_min + b.x_max) / 2).toFixed(1));
+        simPerson.y = Number(((b.y_min + b.y_max) / 2).toFixed(1));
+      }
+      $("btnSimToggle").classList.toggle("active", simActive);
+      $("btnSimFall").hidden = !simActive;
+      $("btnSimFall").textContent = "🚨 현재 위치 눕기/낙상 시험";
+      renderVisualsAndStats();
+    });
+
+    $("btnSimFall").addEventListener("click", () => {
+      simPerson.fallen = !simPerson.fallen;
+      $("btnSimFall").textContent = simPerson.fallen ? "🧍 기립 복귀" : "🚨 현재 위치 눕기/낙상 시험";
+      renderVisualsAndStats();
+    });
+
+    // Add furniture items
+    const ITEM_DEFAULTS = {
+      bed: { label: "침대", orient: "y", w: 1.45, d: 2.00, h: 0.48, is_rest_zone: true },
+      sofa: { label: "소파", w: 1.75, d: 0.85, h: 0.68, is_rest_zone: true },
+      wardrobe: { label: "옷장", w: 1.25, d: 0.58, h: 1.85, is_rest_zone: false },
+      table: { label: "식탁·책상", w: 1.20, d: 0.70, h: 0.74, is_rest_zone: false },
+      partition: { label: "가벽", w: 0.16, d: 1.80, h: 1.90, is_rest_zone: false }
+    };
+    document.querySelectorAll("[data-add-item]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const kind = btn.dataset.addItem;
+        const def = ITEM_DEFAULTS[kind];
+        const layout = currentLayout();
+        const b = getBounds(layout.polygon);
+        const item = {
+          id: `${kind}-${Date.now().toString(36)}`,
+          kind,
+          ...clone(def),
+          x: snapVal(Math.max(b.x_min + 0.3, (b.x_min + b.x_max - def.w) / 2)),
+          y: snapVal(Math.max(b.y_min + 0.3, (b.y_min + b.y_max - def.d) / 2))
+        };
+        layout.items.push(item);
+        selection = { kind: "item", index: layout.items.length - 1 };
+        saveLocalHouseholds();
+        showToast(`${def.label}을(를) 배치했습니다.${def.is_rest_zone ? " (rest_zone 자동 등록)" : ""}`);
+        renderAll();
+      });
+    });
+
+    // Add zones
+    const ZONE_DEFAULTS = {
+      bathroom_audio: { label: "욕실 (음향 연계)", w: 1.50, d: 1.60, audio_sensor: true },
+      danger: { label: "낙상 주의 구역", w: 1.15, d: 1.05, audio_sensor: false },
+      entry: { label: "현관 출입구", w: 1.15, d: 0.90, audio_sensor: false }
+    };
+    document.querySelectorAll("[data-add-zone]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const type = btn.dataset.addZone;
+        const def = ZONE_DEFAULTS[type];
+        const layout = currentLayout();
+        const b = getBounds(layout.polygon);
+        layout.zones.push({
+          id: `zone-${Date.now().toString(36)}`,
+          type,
+          ...clone(def),
+          x: snapVal(b.x_min + 0.4),
+          y: snapVal(b.y_min + 0.4)
+        });
+        selection = { kind: "zone", index: layout.zones.length - 1 };
+        saveLocalHouseholds();
+        showToast(`${def.label}을(를) 추가했습니다.`);
+        renderAll();
+      });
+    });
+
+    $("btnAddRadar").addEventListener("click", () => {
+      const layout = currentLayout();
+      if (layout.radars.length >= 2) {
+        showToast("현재 시스템은 최대 2대 듀얼 레이더 교차 배치를 지원합니다.");
+        return;
+      }
+      const b = getBounds(layout.polygon);
+      const idx = layout.radars.length + 1;
+      layout.radars.push({
+        source_id: `radar-${idx}`,
+        name: `Radar #${idx}`,
+        x: snapVal(b.x_max - 0.25),
+        y: snapVal(b.y_max - 0.25),
+        aim_x: snapVal((b.x_min + b.x_max) / 2),
+        aim_y: snapVal((b.y_min + b.y_max) / 2),
+        height_m: 2.0,
+        tilt_deg: 15.0
+      });
+      selection = { kind: "radar", index: layout.radars.length - 1 };
+      saveLocalHouseholds();
+      showToast(`Radar #${idx}를 추가했습니다. 시야각과 2대 교차 커버리지를 확인하세요.`);
+      renderAll();
+    });
+
+    // Meta editing
+    $("metaName").addEventListener("input", () => {
+      currentLayout().subject_name = $("metaName").value;
+      saveLocalHouseholds();
+      renderHouseholdList();
+      renderCoverageAndJson();
+    });
+    $("metaSubjectId").addEventListener("input", () => {
+      currentLayout().subject_id = Math.max(1, Number($("metaSubjectId").value) || 1);
+      saveLocalHouseholds();
+      renderCoverageAndJson();
+    });
+    $("metaRoomName").addEventListener("input", () => {
+      currentLayout().room_name = $("metaRoomName").value;
+      saveLocalHouseholds();
+      renderHouseholdList();
+      renderCoverageAndJson();
+    });
+
+    function applyScaleFromInputs(showMessage = true) {
+      const layout = currentLayout();
+      const b = getBounds(layout.polygon);
+      const targetW = Math.max(2.5, Math.min(12, Number($("scaleWidth").value) || b.width));
+      const targetD = Math.max(2.5, Math.min(12, Number($("scaleDepth").value) || b.depth));
+      if (Math.abs(targetW - b.width) < 0.01 && Math.abs(targetD - b.depth) < 0.01) {
+        return false;
+      }
+      const sx = targetW / Math.max(0.5, b.width);
+      const sy = targetD / Math.max(0.5, b.depth);
+      layout.polygon = layout.polygon.map(([x, y]) => [
+        snapVal((x - b.x_min) * sx),
+        snapVal((y - b.y_min) * sy)
+      ]);
+      layout.radars.forEach(r => {
+        r.x = snapVal((r.x - b.x_min) * sx);
+        r.y = snapVal((r.y - b.y_min) * sy);
+        r.aim_x = snapVal((r.aim_x - b.x_min) * sx);
+        r.aim_y = snapVal((r.aim_y - b.y_min) * sy);
+      });
+      saveLocalHouseholds();
+      if (showMessage) {
+        showToast(`전체 크기를 ${targetW.toFixed(1)} × ${targetD.toFixed(1)}m로 조정했습니다.`);
+      }
+      renderAll();
+      return true;
+    }
+
+    $("btnApplyScale").addEventListener("click", () => applyScaleFromInputs(true));
+    $("scaleWidth").addEventListener("change", () => applyScaleFromInputs(false));
+    $("scaleDepth").addEventListener("change", () => applyScaleFromInputs(false));
+
+    $("btnNewHousehold").addEventListener("click", () => {
+      const nextNum = households.reduce((m, h) => Math.max(m, Number(h.subject_id) || 0), 0) + 1;
+      const newId = `CARE-${String(nextNum).padStart(3, "0")}`;
+      households.push(makeFromTemplate(newId, nextNum, `신규 어르신 ${nextNum}`, "맞춤 생활공간", "l_shape_kr"));
+      selectedHouseholdIdx = households.length - 1;
+      selection = null;
+      saveLocalHouseholds();
+      showToast(`${newId} 새 가구를 추가했습니다.`);
+      renderAll();
+    });
+
+    $("btnDeleteHousehold").addEventListener("click", () => {
+      if (households.length <= 1) {
+        showToast("최소 1개 가구는 유지해야 합니다.");
+        return;
+      }
+      const removed = households.splice(selectedHouseholdIdx, 1)[0];
+      selectedHouseholdIdx = Math.max(0, selectedHouseholdIdx - 1);
+      selection = null;
+      saveLocalHouseholds();
+      if (apiOnline) {
+        fetch(`/api/v1/room-layouts/${encodeURIComponent(removed.layout_id)}`, { method: "DELETE" }).catch(() => {});
+      }
+      showToast(`${removed.subject_name} 가구 설정을 삭제했습니다.`);
+      renderAll();
+    });
+
+    // JSON tabs & copy
+    document.querySelectorAll("[data-json-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        jsonTab = btn.dataset.jsonTab;
+        document.querySelectorAll("[data-json-tab]").forEach(b => b.classList.toggle("active", b === btn));
+        renderCoverageAndJson();
+      });
+    });
+
+    $("btnCopyJson").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("jsonPreview").textContent);
+        showToast("현재 설정 JSON을 클립보드에 복사했습니다.");
+      } catch (_) {
+        showToast("클립보드 복사를 지원하지 않는 환경입니다.");
+      }
+    });
+
+    function downloadJson(filename, data) {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    $("btnExportLayout").addEventListener("click", () => {
+      const payload = buildExportPayload(currentLayout());
+      downloadJson(`${payload.layout_id}_room_layout.json`, payload);
+      showToast(`${payload.layout_id}_room_layout.json 내보내기 완료`);
+    });
+
+    $("btnExportCalib").addEventListener("click", () => {
+      const payload = buildExportPayload(currentLayout());
+      downloadJson(`radar_calibration_${payload.layout_id}.json`, payload.radar_calibration);
+      showToast("multi_radar_fusion.py 호환 radar_calibration JSON 내보내기 완료");
+    });
+
+    $("btnImportJson").addEventListener("click", () => $("fileImportInput").click());
+    $("fileImportInput").addEventListener("change", async ev => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!Array.isArray(parsed.polygon) || parsed.polygon.length < 3) {
+          throw new Error("유효한 polygon 필드가 없습니다.");
+        }
+        const idx = households.findIndex(h => h.layout_id === parsed.layout_id);
+        const imported = {
+          layout_id: parsed.layout_id || `CARE-${String(households.length + 1).padStart(3, "0")}`,
+          subject_id: Number(parsed.subject_id || households.length + 1),
+          subject_name: parsed.subject_name || "불러온 어르신",
+          room_name: parsed.room_name || "불러온 공간",
+          template_type: parsed.template_type || "custom_polygon",
+          floor_color: parsed.floor_color || "#eaf0f6",
+          ceiling_height_m: Number(parsed.ceiling_height_m || 2.4),
+          polygon: parsed.polygon,
+          items: Array.isArray(parsed.items) ? parsed.items : [],
+          zones: Array.isArray(parsed.zones) ? parsed.zones : [],
+          radars: Array.isArray(parsed.radars) ? parsed.radars : []
+        };
+        if (idx >= 0) {
+          households[idx] = imported;
+          selectedHouseholdIdx = idx;
+        } else {
+          households.push(imported);
+          selectedHouseholdIdx = households.length - 1;
+        }
+        selection = null;
+        saveLocalHouseholds();
+        showToast(`${imported.subject_name} 레이아웃을 불러왔습니다.`);
+        renderAll();
+      } catch (err) {
+        showToast(`불러오기 실패: ${err.message}`);
+      } finally {
+        ev.target.value = "";
+      }
+    });
+
+    $("btnBackDashboard").addEventListener("click", () => {
+      applyScaleFromInputs(false);
+      saveLocalHouseholds();
+      const sid = currentLayout().subject_id || 1;
+      const target = location.protocol.startsWith("http")
+        ? `/?live=1&subject_id=${encodeURIComponent(sid)}`
+        : `./care_dashboard.html?live=1&subject_id=${encodeURIComponent(sid)}`;
+      location.href = target;
+    });
+
+    // Save button (localStorage + optional Python Studio Server API)
+    $("btnSave").addEventListener("click", async () => {
+      applyScaleFromInputs(false);
+      const payload = buildExportPayload(currentLayout());
+      saveLocalHouseholds();
+      if (apiOnline) {
+        try {
+          const res = await fetch(`/api/v1/room-layouts/${encodeURIComponent(payload.layout_id)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) {
+            showToast(`저장 완료! 3D 관제 대시보드와 낙상 rest_zones에 즉시 반영됩니다.`);
+            return;
+          }
+        } catch (_) {}
+      }
+      showToast(`브라우저에 저장 완료! [← 3D 관제 대시보드]를 누르면 편집한 집 구조가 바로 반영됩니다.`);
+    });
+
+    function selectHouseholdFromUrl() {
+      const qp = new URLSearchParams(location.search);
+      const reqLayoutId = qp.get("layout_id");
+      const reqSubjectId = Number(qp.get("subject_id") || 0);
+      let idx = -1;
+      if (reqLayoutId) {
+        idx = households.findIndex(h => h.layout_id === reqLayoutId);
+      }
+      if (idx < 0 && reqSubjectId > 0) {
+        idx = households.findIndex(h => Number(h.subject_id) === reqSubjectId);
+      }
+      if (idx >= 0) {
+        selectedHouseholdIdx = idx;
+        selection = null;
+      }
+    }
+
+    async function probeStudioApi() {
+      if (!location.protocol.startsWith("http")) return;
+      try {
+        const res = await fetch("/api/v1/room-layouts", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        apiOnline = true;
+        $("storageBadge").textContent = "통합 서버 연동됨 (실시간 반영)";
+        $("storageBadge").className = "pill live";
+        if (Array.isArray(data.layouts) && data.layouts.length > 0) {
+          data.layouts.forEach(srv => {
+            const idx = households.findIndex(h => h.layout_id === srv.layout_id);
+            if (idx >= 0) households[idx] = srv;
+            else households.push(srv);
+          });
+          saveLocalHouseholds();
+        }
+        selectHouseholdFromUrl();
+        renderAll();
+      } catch (_) {}
+    }
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(resizeCanvases).observe($("canvasSplit"));
+    }
+    window.addEventListener("resize", resizeCanvases);
+
+    selectHouseholdFromUrl();
+    renderAll();
+    requestAnimationFrame(resizeCanvases);
+    probeStudioApi();
+  </script>
+</body>
+</html>

@@ -1420,6 +1420,11 @@
 
                   <div class="space-buttons">
                     <button
+                      id="editRoomButton"
+                      class="button"
+                      title="가구별 집 모양·침대(오탐방지)·레이더 위치 편집"
+                    >🏠 공간 배치 편집</button>
+                    <button
                       id="isoButton"
                       class="button active"
                       aria-pressed="true"
@@ -1446,8 +1451,7 @@
                 </div>
 
                 <footer class="space-footer">
-                  <span id="spaceStatus" class="muted">실시간 위치 추적 중</span>
-                  <button id="demoMoveButton" class="button">Ⅱ 추적 일시정지</button>
+                  <span id="spaceStatus" class="muted">레이더 데이터 수신 대기 중</span>
                 </footer>
               </article>
             </div>
@@ -1471,6 +1475,10 @@
                     <strong id="livePosition">—</strong>
                   </div>
                 </div>
+
+                <button id="fallResetButton" class="button primary" style="margin-top:10px; width:100%;" hidden>
+                  ✓ 응급 확인 · 낙상 해제
+                </button>
               </article>
 
               <article class="panel priority-card">
@@ -1512,6 +1520,16 @@
             <div class="info-row">
               <span class="muted">연결 상태</span>
               <strong id="spaceConnection">수신 대기</strong>
+            </div>
+
+            <div class="info-row">
+              <span class="muted">3D 정합·융합 모드</span>
+              <strong id="spaceFusionMode">단일/듀얼 자동 대기</strong>
+            </div>
+
+            <div class="info-row">
+              <span class="muted">센서별 유효 점군</span>
+              <strong id="spaceSensorBreakdown">—</strong>
             </div>
 
             <div class="info-row">
@@ -1594,7 +1612,12 @@
         >
           <div class="report-meta">
             <span id="period"></span>
-            <span id="generatedAt"></span>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span id="generatedAt"></span>
+              <button id="generateWeeklyButton" class="button" type="button">
+                실시간 DB 주간 리포트 갱신·저장
+              </button>
+            </div>
           </div>
 
           <div id="weeklyMetrics" class="kpi-grid"></div>
@@ -2140,10 +2163,7 @@
     let recordTab = "findings";
     let recordPage = 0;
     let dailyDemo = false;
-    let moveDemo = true;
     let backendOnline = false;
-    let lastSimPhase = "";
-    let demoTime = 0;
     let viewMode = "iso";
 
     let dailyChart = null;
@@ -2193,12 +2213,8 @@
        2. 접속 화면
        ===================================================== */
 
-    $("accessForm").addEventListener("submit", event => {
-      event.preventDefault();
-
-      const name = $("workerName").value.trim() || "care_admin";
-
-      $("workerLabel").textContent = `담당자: ${name}`;
+    function openDashboardScreen(name) {
+      $("workerLabel").textContent = `담당자: ${name || "care_admin"}`;
       $("accessPage").hidden = true;
       $("dashboard").hidden = false;
 
@@ -2209,6 +2225,11 @@
         resizeCharts();
         $("tab-overview").focus();
       });
+    }
+
+    $("accessForm").addEventListener("submit", event => {
+      event.preventDefault();
+      openDashboardScreen($("workerName").value.trim() || "care_admin");
     });
 
     $("exitButton").addEventListener("click", () => {
@@ -2275,9 +2296,6 @@
 
       selectedIndex = Number(button.dataset.resident);
       dailyDemo = false;
-      if (!connected(residents[selectedIndex])) moveDemo = true;
-      demoTime = residents[selectedIndex].hasFallScenario ? 3.0 : 0;
-      lastSimPhase = "";
       recordPage = 0;
 
       renderAll();
@@ -2394,16 +2412,15 @@
     function renderLive() {
       const resident = currentResident();
       const online = connected(resident);
-      const simState = !online && moveDemo ? getSimulatedResidentState(resident, demoTime) : null;
       const effectiveStatus = online
         ? (resident.frame?.status || "normal")
-        : (simState ? simState.status : "unknown");
+        : "unknown";
       const effectiveBpm = online
         ? resident.frame?.breath_rate_bpm
-        : (simState ? simState.bpm : null);
+        : null;
       const effectivePos = online
         ? resident.frame?.position
-        : (simState ? simState.position : null);
+        : null;
 
       const labels = {
         normal: "정상",
@@ -2416,25 +2433,42 @@
       $("selectedId").textContent = `${resident.id} · ${resident.room.typeLabel}`;
 
       $("spaceCaption").innerHTML =
-        `${escapeHTML(resident.room.typeLabel)} · 대각선 듀얼 레이더 교차 배치<br>` +
+        `${escapeHTML(resident.room.typeLabel)} · mmWave 레이더 실시간 관제<br>` +
         `비접촉·무영상 3D 위치 및 호흡·낙상 실시간 감지`;
 
-      const activeFeed = online || moveDemo;
-      $("connectionBadge").textContent = online ? "레이더 실시간 연동" : (moveDemo ? "실시간 모니터링" : "대기");
-      $("connectionBadge").className = effectiveStatus === "emergency"
-        ? "badge red"
-        : (activeFeed ? "badge blue" : "badge");
+      const fallInfo = online ? resident.frame?.fall : null;
+      const fusionInfo = online ? resident.frame?.fusion : null;
+      const isDualFused = fusionInfo?.mode === "DUAL_FUSED" && (fusionInfo?.active_sensor_count ?? 0) >= 2;
+      const isFallConfirmed = fallInfo?.state === "FALL_CONFIRMED" || resident.frame?.action === "FALLEN";
+      const isFallSuspected = fallInfo?.state === "FALL_SUSPECTED";
 
-      $("liveBadge").textContent = effectiveStatus === "emergency"
+      const mergedStatus = (effectiveStatus === "emergency" || isFallConfirmed)
+        ? "emergency"
+        : ((effectiveStatus === "warning" || isFallSuspected) ? "warning" : effectiveStatus);
+
+      $("connectionBadge").textContent = online
+        ? (isDualFused ? `듀얼 레이더 3D 정합 (${fusionInfo.active_sensor_count}대)` : "레이더 실시간 연동")
+        : "센서 대기 중";
+      $("connectionBadge").className = mergedStatus === "emergency"
+        ? "badge red"
+        : (online ? "badge blue" : "badge");
+
+      $("liveBadge").textContent = mergedStatus === "emergency"
         ? "응급 알림 발송"
-        : (activeFeed ? "감지 중" : "대기");
-      $("liveBadge").className = effectiveStatus === "emergency"
+        : (online ? (isDualFused ? "2대 융합 감지 중" : "감지 중") : "대기");
+      $("liveBadge").className = mergedStatus === "emergency"
         ? "badge red"
-        : (effectiveStatus === "warning" ? "badge orange" : "badge");
-      $("liveBadge").dataset.status = effectiveStatus;
+        : (mergedStatus === "warning" ? "badge orange" : "badge");
+      $("liveBadge").dataset.status = mergedStatus;
 
-      $("stateCard").dataset.alert = effectiveStatus;
-      $("currentState").textContent = simState?.stateText || labels[effectiveStatus] || "정상";
+      $("stateCard").dataset.alert = mergedStatus;
+      $("currentState").textContent = isFallConfirmed
+        ? "응급 (낙상 감지)"
+        : isFallSuspected
+          ? "주의 (낙상 의심)"
+          : (labels[effectiveStatus] || "수신 대기");
+
+      $("fallResetButton").hidden = !isFallConfirmed;
 
       $("liveBreath").textContent = numeric(effectiveBpm)
         ? `${effectiveBpm.toFixed(1)} 회/분`
@@ -2449,32 +2483,66 @@
 
       $("lastReceived").textContent = online && resident.lastReceived
         ? new Date(resident.lastReceived).toLocaleTimeString("ko-KR")
-        : (moveDemo ? new Date().toLocaleTimeString("ko-KR") : "—");
+        : "—";
 
       $("spaceConnection").textContent = online
-        ? "레이더 센서 수신 중"
-        : (simState?.phase === "fallen" ? "낙상 감지 · 응급 추적 중" : (moveDemo ? "듀얼 레이더 추적 활성" : "일시정지"));
+        ? (isDualFused ? `레이더 ${fusionInfo.active_sensor_count}대 동시 수신 중` : "레이더 센서(1대) 수신 중")
+        : "센서 미연결 (대기)";
+
+      if ($("spaceFusionMode")) {
+        $("spaceFusionMode").textContent = online
+          ? (isDualFused
+            ? (fusionInfo.blind_spot_recovered ? "2대 3D 정합 융합 (사각 보완 중)" : "2대 3D 정합 융합 활성")
+            : "단일 레이더 3D 추적 모드")
+          : "단일/듀얼 자동 대기";
+      }
+
+      if ($("spaceSensorBreakdown")) {
+        if (online && Array.isArray(fusionInfo?.sensors) && fusionInfo.sensors.length > 0) {
+          $("spaceSensorBreakdown").textContent = fusionInfo.sensors
+            .map((s, idx) => `R#${idx + 1}: ${s.connected ? `${s.cluster_point_count ?? s.raw_point_count ?? 0}점` : "대기"}`)
+            .join(" · ");
+        } else {
+          $("spaceSensorBreakdown").textContent = online
+            ? `R#1: ${resident.frame?.valid_point_count ?? 0}점`
+            : "—";
+        }
+      }
 
       $("spaceBadge").textContent = online
-        ? "LIVE 센서"
-        : (simState?.phase === "fallen" ? "낙상 응급" : (moveDemo ? "실시간 추적" : "일시정지"));
+        ? (isFallConfirmed
+          ? "낙상 응급"
+          : isFallSuspected
+            ? "낙상 의심"
+            : (effectiveStatus === "emergency" ? "응급 감지" : (isDualFused ? "DUAL 3D 융합" : "LIVE 센서")))
+        : "대기";
 
-      $("spaceBadge").className = simState?.phase === "fallen"
+      $("spaceBadge").className = (effectiveStatus === "emergency" || isFallConfirmed)
         ? "badge red"
-        : (activeFeed ? "badge blue" : "badge");
+        : (isFallSuspected ? "badge orange" : (online ? "badge blue" : "badge"));
 
+      const postureKor = {
+        STANDING: "기립",
+        SITTING: "착석",
+        LYING: "누움",
+        FALLEN: "낙상",
+        NONE: "미감지"
+      };
+      const heightText = numeric(fallInfo?.height_top_m) ? ` · 신장 ${fallInfo.height_top_m.toFixed(2)}m` : "";
+      const postureText = postureKor[resident.frame?.action || "NONE"] || resident.frame?.action || "미감지";
+      const fusionTag = isDualFused
+        ? ` · 2대 정합 융합${fusionInfo.blind_spot_recovered ? "(사각 보완)" : ""}`
+        : "";
       $("spaceStatus").textContent = online
-        ? "60GHz mmWave 레이더 실시간 좌표·호흡 수신 중"
-        : (simState?.spaceNote || (moveDemo ? "대각선 듀얼 레이더 3D 위치 및 호흡 모니터링 중" : "위치 추적 일시정지됨"));
-
-      $("demoMoveButton").textContent = moveDemo
-        ? "Ⅱ 추적 일시정지"
-        : "▷ 추적 재개";
-
-      $("demoMoveButton").disabled = online;
+        ? (
+          fallInfo?.reason && (isFallConfirmed || isFallSuspected)
+            ? `🚨 ${fallInfo.reason}${fusionTag}`
+            : `60GHz mmWave 실시간 수신 중 (유효점 ${resident.frame?.valid_point_count ?? 0}개 · 자세 ${postureText}${heightText}${fusionTag})`
+        )
+        : "TI IWR6843ISK 레이더 실시간 데이터 수신 대기 중";
 
       $("footerStatus").textContent = backendOnline
-        ? "PostgreSQL 시계열 DB · FastAPI 실시간 연동 중"
+        ? `${backendDbLabel} 시계열 DB · FastAPI 실시간 연동 중`
         : "60GHz mmWave 비접촉 호흡·낙상 관제 시스템";
     }
 
@@ -2882,17 +2950,22 @@
       }
 
       $("recordTitle").textContent = "시계열 DB 보관 및 집계 현황";
-      $("recordDescription").textContent = "PostgreSQL 자동 보관 배치 정책";
+      $("recordDescription").textContent = `${backendDbLabel} 자동 보관 배치 정책`;
+
+      const archivedList = resident.archivedReports || [];
+      const latestArchiveInfo = archivedList.length > 0
+        ? `최근 DB 보관 주간 리포트: <strong>${escapeHTML(archivedList[0].report_date)}</strong> (총 ${archivedList.length}건 365일 아카이브 보관 중)`
+        : "현재 저장된 주간 아카이브가 없습니다. '주간 리포트' 탭에서 [실시간 DB 주간 리포트 갱신·저장]을 눌러 즉시 생성할 수 있습니다.";
 
       $("recordContent").innerHTML = `
         <div class="retention-box">
-          PostgreSQL 시계열 데이터 보관 정책 정상 가동 중 (14일 상세 보관 · 365일 주간 리포트 보관)
+          ${escapeHTML(backendDbLabel)} 시계열 데이터 보관 정책 정상 가동 중 (14일 상세 보관 · 365일 주간 리포트 보관)
         </div>
 
         <p class="data-note">
-          • <strong>실시간 스트림(/api/v1/realtime-stream)</strong>: 0.2초 주기 공간 좌표·호흡 상태 인메모리 중계 (원시 신호 즉시 폐기)<br>
+          • <strong>실시간 스트림(/api/v1/realtime-stream)</strong>: 0.2초 주기 1대/2대 3D 정합 좌표·호흡·낙상 인메모리 중계 (원시 신호 즉시 폐기)<br>
           • <strong>주기별 요약·이벤트(vital_summaries / vital_event_logs)</strong>: 14일 보관 및 valid_sample_count 가중평균 일일 집계 마감<br>
-          • <strong>주간 건강 리포트(weekly_reports)</strong>: 매주 월요일 09:00 자동 생성 후 365일 장기 보관
+          • <strong>주간 건강 리포트(weekly_reports)</strong>: ${latestArchiveInfo}
         </p>
 
         <div class="notice" style="margin-top:20px;">
@@ -3117,11 +3190,16 @@
     function drawRoomItem(item) {
       if (item.kind === "bed") {
         drawBed(item);
+      } else if (item.kind === "sofa") {
+        box3D(item.x, item.z, item.w, item.d, 0, 0.42, "#cde4dc", "#b5d3c8", "#a2c5b8");
+        box3D(item.x, item.z, item.w, Math.min(0.24, item.d * 0.35), 0.42, 0.72, "#bed9cf", "#a6c7bb", "#95baac");
+      } else if (item.kind === "wardrobe") {
+        box3D(item.x, item.z, item.w, item.d, 0, item.h || 1.8, "#d4cde3", "#bfb6d4", "#afa5c7");
       } else if (item.kind === "partition") {
         const h = viewMode === "iso" ? item.h : 0.08;
         box3D(item.x, item.z, item.w, item.d, 0, h, "#dde5f0", "#c3cfe0", "#b3c2d6");
       } else {
-        box3D(item.x, item.z, item.w, item.d, 0, item.h, item.color);
+        box3D(item.x, item.z, item.w, item.d, 0, item.h || 0.7, item.color || "#d5dfed");
       }
     }
 
@@ -3133,10 +3211,11 @@
       roomContext.fillText(text, point[0], point[1]);
     }
 
-    function drawSensorMarker(radar, isSecond = false) {
-      const { x, z, name } = radar;
+    function drawSensorMarker(radar, isSecond = false, sensorLive = null) {
+      const { x, z, name, aimX, aimZ } = radar;
       const height = viewMode === "iso" ? 1.72 : 0;
       const point = project(x, z, height);
+      const isConnected = sensorLive ? Boolean(sensorLive.connected) : false;
       const dotColor = isSecond ? "#0f766e" : "#1751d0";
 
       if (viewMode === "iso" && x > 0.6 && z > 0.6) {
@@ -3146,15 +3225,35 @@
         roomContext.restore();
       }
 
+      // 활성 레이더 시야 방향(Boresight) 가이드선 표시
+      if (isConnected && typeof aimX === "number" && typeof aimZ === "number") {
+        const dirX = x + (aimX - x) * 0.28;
+        const dirZ = z + (aimZ - z) * 0.28;
+        roomContext.save();
+        roomContext.setLineDash([4, 4]);
+        roomLine([x, z, height * 0.92], [dirX, dirZ, height * 0.55], isSecond ? "rgba(15,118,110,0.38)" : "rgba(23,81,208,0.38)");
+        roomContext.restore();
+      }
+
+      if (isConnected) {
+        roomContext.beginPath();
+        roomContext.arc(point[0], point[1], 11, 0, Math.PI * 2);
+        roomContext.fillStyle = isSecond ? "rgba(15, 118, 110, 0.20)" : "rgba(23, 81, 208, 0.20)";
+        roomContext.fill();
+      }
+
       roomContext.beginPath();
       roomContext.arc(point[0], point[1], 6, 0, Math.PI * 2);
-      roomContext.fillStyle = dotColor;
+      roomContext.fillStyle = sensorLive && !isConnected ? "#94a3b8" : dotColor;
       roomContext.fill();
       roomContext.lineWidth = 2;
       roomContext.strokeStyle = "#ffffff";
       roomContext.stroke();
 
-      roomLabel(name, x, z, height + 0.28, dotColor);
+      const ptsLabel = isConnected && typeof sensorLive.cluster_point_count === "number"
+        ? `${name} (${sensorLive.cluster_point_count}점)`
+        : name;
+      roomLabel(ptsLabel, x, z, height + 0.28, sensorLive && !isConnected ? "#64748b" : dotColor);
     }
 
     function interpolatePath(path, progress) {
@@ -3164,86 +3263,6 @@
       return {
         x: path[index][0] + (path[index + 1][0] - path[index][0]) * fraction,
         z: path[index][1] + (path[index + 1][1] - path[index][1]) * fraction
-      };
-    }
-
-    function getSimulatedResidentState(resident, time) {
-      if (resident.fallScenario) {
-        const fs = resident.fallScenario;
-        const t = ((time % fs.cycleSec) + fs.cycleSec) % fs.cycleSec;
-        const segCount = fs.walkPath.length - 1;
-
-        if (t < fs.walkEndSec) {
-          const walkProgress = (t / fs.walkEndSec) * segCount;
-          return {
-            phase: "walking",
-            status: "normal",
-            stateText: "정상 (보행 중)",
-            bpm: Number((resident.baseBpm + Math.sin(t * 1.1) * 0.4).toFixed(1)),
-            position: interpolatePath(fs.walkPath, walkProgress),
-            fallProgress: 0,
-            spaceNote: "대각선 듀얼 레이더 실시간 보행 궤적 추적 중"
-          };
-        }
-
-        if (t < fs.fallEndSec) {
-          const fp = (t - fs.walkEndSec) / (fs.fallEndSec - fs.walkEndSec);
-          const endWalk = fs.walkPath[fs.walkPath.length - 1];
-          return {
-            phase: "falling",
-            status: "warning",
-            stateText: "주의 (급격 하강 감지)",
-            bpm: Number((19.8 + fp * 2.2).toFixed(1)),
-            position: {
-              x: endWalk[0] + (fs.fallSpot.x - endWalk[0]) * fp,
-              z: endWalk[1] + (fs.fallSpot.z - endWalk[1]) * fp
-            },
-            fallProgress: fp,
-            spaceNote: "⚠️ Z축 높이 급감 및 하강 속도 임계치 초과 감지"
-          };
-        }
-
-        if (t < fs.recoverStartSec) {
-          const downSec = (t - fs.fallEndSec).toFixed(1);
-          return {
-            phase: "fallen",
-            status: "emergency",
-            stateText: "응급 (낙상 감지)",
-            bpm: Number((22.4 + Math.sin(t * 2.5) * 0.5).toFixed(1)),
-            position: { x: fs.fallSpot.x, z: fs.fallSpot.z },
-            fallProgress: 1,
-            spaceNote: `🚨 욕실 입구 낙상 판정 · 바닥 무동작 ${downSec}초 지속 (보호자 긴급 알림 발송)`
-          };
-        }
-
-        const rp = (t - fs.recoverStartSec) / (fs.cycleSec - fs.recoverStartSec);
-        const startPt = fs.walkPath[0];
-        return {
-          phase: "walking",
-          status: "normal",
-          stateText: "정상 (관제 재개)",
-          bpm: resident.baseBpm,
-          position: {
-            x: fs.fallSpot.x + (startPt[0] - fs.fallSpot.x) * rp,
-            z: fs.fallSpot.z + (startPt[1] - fs.fallSpot.z) * rp
-          },
-          fallProgress: 0,
-          spaceNote: "시연 경로 재시작 중"
-        };
-      }
-
-      const path = resident.path;
-      const segs = path.length - 1;
-      const progress = ((time * (resident.speed || 0.42)) % segs + segs) % segs;
-      const st = resident.baseStatus || "normal";
-      return {
-        phase: "walking",
-        status: st,
-        stateText: st === "warning" ? "주의 (새벽 호흡 변동)" : "정상",
-        bpm: Number(((resident.baseBpm || 16.0) + Math.sin(time * 0.9) * 0.4).toFixed(1)),
-        position: interpolatePath(path, progress),
-        fallProgress: 0,
-        spaceNote: "대각선 듀얼 레이더 3D 위치 및 호흡 모니터링 중"
       };
     }
 
@@ -3354,6 +3373,18 @@
       roomContext.fillText(label, head[0], head[1] - 22);
     }
 
+    function normalizeClockwisePolygon(poly) {
+      const pts = poly.map(p => [Number(p[0]), Number(p[1])]);
+      let area = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[(i + 1) % pts.length];
+        area += x1 * y2 - x2 * y1;
+      }
+      if (area < 0) pts.reverse();
+      return pts;
+    }
+
     function drawRoom() {
       if (!roomWidth || !roomHeight) return;
 
@@ -3361,15 +3392,17 @@
       const room = resident.room;
       const rw = room.w;
       const rd = room.d;
+      const hasCustomPolygon = Array.isArray(room.polygon) && room.polygon.length >= 3;
+      const floorPoly = hasCustomPolygon
+        ? normalizeClockwisePolygon(room.polygon)
+        : [[0, 0], [rw, 0], [rw, rd], [0, rd]];
 
       roomContext.clearRect(0, 0, roomWidth, roomHeight);
 
-      polygon([
-        [0, 0, 0],
-        [rw, 0, 0],
-        [rw, rd, 0],
-        [0, rd, 0]
-      ], room.floorColor || "#eaf0f6");
+      polygon(
+        floorPoly.map(([x, z]) => [x, z, 0]),
+        room.floorColor || "#eaf0f6"
+      );
 
       // 욕실/현관 등 바닥 구역 타일 표시
       (room.floorZones || []).forEach(fz => {
@@ -3382,42 +3415,82 @@
       });
 
       if (viewMode === "iso") {
-        polygon([
-          [0, 0, 0],
-          [rw, 0, 0],
-          [rw, 0, 2],
-          [0, 0, 2]
-        ], "#e0e7ef");
-
-        polygon([
-          [0, 0, 0],
-          [0, rd, 0],
-          [0, rd, 2],
-          [0, 0, 2]
-        ], "#edf1f6");
-
-        (room.windows || []).forEach(win => {
-          if (win.wall === "back") {
-            const mid = (win.start + win.end) / 2;
-            polygon([
-              [win.start, 0, 0.8],
-              [win.end, 0, 0.8],
-              [win.end, 0, 1.6],
-              [win.start, 0, 1.6]
-            ], "#fafdff");
-            roomLine([mid, 0, 0.8], [mid, 0, 1.6], "#c0ccdd");
-          } else if (win.wall === "left") {
-            const mid = (win.start + win.end) / 2;
-            polygon([
-              [0, win.start, 0.8],
-              [0, win.end, 0.8],
-              [0, win.end, 1.6],
-              [0, win.start, 1.6]
-            ], "#fafdff");
-            roomLine([0, mid, 0.8], [0, mid, 1.6], "#c0ccdd");
+        if (hasCustomPolygon) {
+          const wallEdges = [];
+          for (let i = 0; i < floorPoly.length; i++) {
+            const a = floorPoly[i];
+            const b = floorPoly[(i + 1) % floorPoly.length];
+            const dx = b[0] - a[0];
+            const dz = b[1] - a[1];
+            const nx = -dz;
+            const nz = dx;
+            if (nx + nz > 0) {
+              wallEdges.push({
+                a, b, nx, nz,
+                midDepth: (a[0] + b[0]) / 2 + (a[1] + b[1]) / 2
+              });
+            }
           }
-        });
+          wallEdges
+            .sort((u, v) => u.midDepth - v.midDepth)
+            .forEach(e => {
+              const shade = Math.abs(e.nz) >= Math.abs(e.nx) ? "#e0e7ef" : "#edf1f6";
+              polygon([
+                [e.a[0], e.a[1], 0],
+                [e.b[0], e.b[1], 0],
+                [e.b[0], e.b[1], 2],
+                [e.a[0], e.a[1], 2]
+              ], shade);
+            });
+        } else {
+          polygon([
+            [0, 0, 0],
+            [rw, 0, 0],
+            [rw, 0, 2],
+            [0, 0, 2]
+          ], "#e0e7ef");
+
+          polygon([
+            [0, 0, 0],
+            [0, rd, 0],
+            [0, rd, 2],
+            [0, 0, 2]
+          ], "#edf1f6");
+
+          (room.windows || []).forEach(win => {
+            if (win.wall === "back") {
+              const mid = (win.start + win.end) / 2;
+              polygon([
+                [win.start, 0, 0.8],
+                [win.end, 0, 0.8],
+                [win.end, 0, 1.6],
+                [win.start, 0, 1.6]
+              ], "#fafdff");
+              roomLine([mid, 0, 0.8], [mid, 0, 1.6], "#c0ccdd");
+            } else if (win.wall === "left") {
+              const mid = (win.start + win.end) / 2;
+              polygon([
+                [0, win.start, 0.8],
+                [0, win.end, 0.8],
+                [0, win.end, 1.6],
+                [0, win.start, 1.6]
+              ], "#fafdff");
+              roomLine([0, mid, 0.8], [0, mid, 1.6], "#c0ccdd");
+            }
+          });
+        }
       }
+
+      // 바닥 1m 격자선 (다각형 집 내부로 깔끔히 클리핑)
+      roomContext.save();
+      roomContext.beginPath();
+      floorPoly.forEach(([x, z], idx) => {
+        const pt = project(x, z, 0);
+        if (idx === 0) roomContext.moveTo(pt[0], pt[1]);
+        else roomContext.lineTo(pt[0], pt[1]);
+      });
+      roomContext.closePath();
+      roomContext.clip();
 
       for (let x = 1; x < rw; x++) {
         roomLine([x, 0, 0], [x, rd, 0]);
@@ -3426,26 +3499,34 @@
       for (let z = 1; z < rd; z++) {
         roomLine([0, z, 0], [rw, z, 0]);
       }
+      roomContext.restore();
 
-      // 1) 바닥 그리드 위로 이동 궤적 점선 먼저 렌더링
+      // 침대·소파 휴식(낙상 오탐 방지) 구역 은은한 녹색 가이드선 표시
+      if (Array.isArray(room.restZones) && room.restZones.length > 0) {
+        roomContext.save();
+        roomContext.setLineDash([4, 4]);
+        room.restZones.forEach(rz => {
+          polygon([
+            [rz.x_min, rz.y_min, 0.012],
+            [rz.x_max, rz.y_min, 0.012],
+            [rz.x_max, rz.y_max, 0.012],
+            [rz.x_min, rz.y_max, 0.012]
+          ], "rgba(38, 115, 77, 0.06)", "rgba(38, 115, 77, 0.55)");
+        });
+        roomContext.restore();
+      }
 
+      // 1) 실제 레이더 수신 프레임 기반 위치·상태·낙상 표시
       const frame = connected(resident) ? resident.frame : null;
-      const simState = !frame && moveDemo ? getSimulatedResidentState(resident, demoTime) : null;
-      const position = frame?.position || simState?.position || null;
-      const status = frame ? frame.status : (simState?.status || resident.baseStatus || "normal");
-      const fallProgress = frame ? 0 : (simState?.fallProgress || 0);
+      const position = frame?.position || null;
+      const status = frame ? frame.status : "unknown";
+      const fallState = frame?.fall?.state || "NORMAL";
+      const fallProgress = (fallState === "FALL_CONFIRMED" || frame?.action === "FALLEN")
+        ? 1
+        : (fallState === "FALL_SUSPECTED" ? 0.5 : 0);
 
-      // 2) 이동 궤적 점선 (바닥면)
-      const trail = frame
-        ? resident.trail
-        : moveDemo
-          ? Array.from({ length: 28 }, (_, index) =>
-              getSimulatedResidentState(
-                resident,
-                Math.max(0, demoTime - (27 - index) * 0.12)
-              ).position
-            )
-          : [];
+      // 2) 이동 궤적 점선 (실제 레이더 수신 궤적)
+      const trail = frame ? resident.trail : [];
 
       if (trail.length > 1) {
         roomContext.beginPath();
@@ -3478,7 +3559,7 @@
             resident.name.replace(" 어르신", ""),
             status,
             fallProgress,
-            demoTime
+            performance.now() / 1000
           )
         });
       }
@@ -3486,26 +3567,52 @@
       drawables.sort((a, b) => a.depth - b.depth);
       drawables.forEach(entry => entry.draw());
 
-      if (!position) {
-        roomLabel("위치 추적 대기 중", rw * 0.52, rd * 0.52);
+      // 실시간 레이더 포인트 클라우드(바닥 기준 월드 3D 반사점: Radar#1 파랑, Radar#2 청록, 2대 중첩 보라) 표시
+      if (frame && Array.isArray(frame.point_cloud) && frame.point_cloud.length > 0) {
+        const pcTags = Array.isArray(frame.point_cloud_tags) ? frame.point_cloud_tags : null;
+        frame.point_cloud.forEach((pt, ptIdx) => {
+          if (!Array.isArray(pt) || pt.length < 3) return;
+          const tag = pcTags && ptIdx < pcTags.length ? pcTags[ptIdx] : 1;
+          if (fallProgress >= 1) {
+            roomContext.fillStyle = "rgba(193, 35, 44, 0.75)";
+          } else if (tag === 3) {
+            roomContext.fillStyle = "rgba(124, 58, 237, 0.78)";
+          } else if (tag === 2) {
+            roomContext.fillStyle = "rgba(15, 118, 110, 0.72)";
+          } else {
+            roomContext.fillStyle = "rgba(23, 81, 208, 0.60)";
+          }
+          const rx = Math.min(rw - 0.1, Math.max(0.1, rw / 2 + pt[0]));
+          const rz = Math.min(rd - 0.1, Math.max(0.1, 0.3 + pt[1]));
+          const ry = Math.min(2.1, Math.max(0.05, pt[2]));
+          const [px, py] = project(rx, rz, ry);
+          roomContext.beginPath();
+          roomContext.arc(px, py, tag === 3 ? 3.8 : 3.0, 0, Math.PI * 2);
+          roomContext.fill();
+        });
       }
 
-      // 4) 구역 라벨 및 대각선 레이더 마커를 최상단에 깔끔하게 표시
+      if (!position) {
+        roomLabel(
+          frame ? "레이더 연결됨 (사람 감지 대기 중)" : "레이더 데이터 수신 대기 중",
+          rw * 0.52,
+          rd * 0.52
+        );
+      }
+
+      // 4) 구역 라벨 및 레이더 마커를 최상단에 깔끔하게 표시
       (room.zones || []).forEach(zone => {
         roomLabel(zone.text, zone.x, zone.z);
       });
 
+      const liveSensors = Array.isArray(frame?.fusion?.sensors) ? frame.fusion.sensors : null;
       (room.radars || []).forEach((radar, idx) => {
-        drawSensorMarker(radar, idx === 1);
+        const sensorTelemetry = liveSensors
+          ? (liveSensors[idx] || (liveSensors.length === 1 && idx === 1 ? { connected: false } : null))
+          : null;
+        drawSensorMarker(radar, idx === 1, sensorTelemetry);
       });
     }
-
-    $("demoMoveButton").addEventListener("click", () => {
-      if (connected(currentResident())) return;
-      moveDemo = !moveDemo;
-      renderLive();
-      drawRoom();
-    });
 
     function changeView(mode) {
       viewMode = mode;
@@ -3522,33 +3629,14 @@
     $("isoButton").addEventListener("click", () => changeView("iso"));
     $("topButton").addEventListener("click", () => changeView("top"));
 
-    let previousAnimationTime = 0;
-
-    function animate(time) {
-      const elapsed = previousAnimationTime
-        ? Math.min((time - previousAnimationTime) / 1000, 0.1)
-        : 0;
-
-      previousAnimationTime = time;
-
+    function animate() {
       if (
-        moveDemo &&
-        !$("dashboard").hidden
+        !$("dashboard").hidden &&
+        connected(currentResident()) &&
+        ["overview", "space"].includes(activeTab)
       ) {
-        demoTime += elapsed;
-        const resident = currentResident();
-        if (!connected(resident)) {
-          const phase = getSimulatedResidentState(resident, demoTime).phase;
-          if (phase !== lastSimPhase) {
-            lastSimPhase = phase;
-            renderLive();
-          }
-        }
-        if (["overview", "space"].includes(activeTab)) {
-          drawRoom();
-        }
+        drawRoom();
       }
-
       requestAnimationFrame(animate);
     }
 
@@ -3678,7 +3766,13 @@
             ? { x: position.x, z: position.z }
             : null,
           breath_rate_bpm: breath,
-          status
+          status,
+          action: frame.action || "NONE",
+          fall: frame.fall || null,
+          fusion: frame.fusion || null,
+          valid_point_count: frame.valid_point_count ?? 0,
+          point_cloud: Array.isArray(frame.point_cloud) ? frame.point_cloud : [],
+          point_cloud_tags: Array.isArray(frame.point_cloud_tags) ? frame.point_cloud_tags : null
         };
 
         resident.lastReceived = Date.now();
@@ -3710,7 +3804,6 @@
         resident.events = resident.events.slice(-200);
 
         if (resident === currentResident()) {
-          moveDemo = false;
           renderLive();
           drawRoom();
 
@@ -3895,15 +3988,17 @@
 
       renderResidents();
       renderLive();
-
-      if (!moveDemo) drawRoom();
+      drawRoom();
     }, 1000);
 
     /* =====================================================
-       11. 백엔드 API(FastAPI + PostgreSQL) 및 로컬 스트림 자동 연동
+       11. 백엔드 API(FastAPI + PostgreSQL/SQLite) 및 로컬 스트림 자동 연동
        ===================================================== */
-    const API_BASE = window.CAPSTONE_API_BASE || "http://127.0.0.1:8000";
-    let lastIngestedIso = "";
+    const API_BASE = window.CAPSTONE_API_BASE
+      || (location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8000");
+    let backendDbLabel = "PostgreSQL";
+    const lastIngestedBySubject = new Map();
+    const recentEventsCache = new Map();
 
     function mapRadarToRoom(pos, validCount, resident) {
       if (!pos || typeof pos.x !== "number") return null;
@@ -3924,6 +4019,83 @@
       return "normal";
     }
 
+    function formatBackendEventLabel(ev) {
+      const t = String(ev.event_type || "").toUpperCase();
+      let label = ev.event_type || "이상 감지";
+      if (t.includes("FALL")) label = "낙상 감지 응급";
+      else if (t.includes("APNEA")) label = "무호흡 의심 응급";
+      else if (t.includes("BRADY")) label = "서호흡 주의";
+      else if (t.includes("TACHY")) label = "빈호흡 주의";
+      const details = [];
+      if (typeof ev.breath_rate === "number" && ev.breath_rate > 0) {
+        details.push(`${ev.breath_rate.toFixed(1)}회/분`);
+      }
+      if (typeof ev.duration_sec === "number" && ev.duration_sec > 0) {
+        details.push(`${ev.duration_sec.toFixed(1)}초 지속`);
+      }
+      return details.length ? `${label} (${details.join(" · ")})` : label;
+    }
+
+    $("fallResetButton").addEventListener("click", async () => {
+      const resident = currentResident();
+      const subjectId = resident.subjectId || (selectedIndex + 1);
+      try {
+        await fetch(`${API_BASE}/api/v1/fall-reset?subject_id=${subjectId}`, { method: "POST" });
+      } catch (_) {}
+      if (resident.frame) {
+        resident.frame.status = "normal";
+        resident.frame.action = "STANDING";
+        if (resident.frame.fall) resident.frame.fall.state = "NORMAL";
+      }
+      renderLive();
+      drawRoom();
+    });
+
+    async function syncHealthFromBackend() {
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/health`, { cache: "no-store" });
+        if (!res.ok) return;
+        const info = await res.json();
+        backendOnline = true;
+        backendDbLabel = info.db_backend === "sqlite" ? "SQLite 로컬" : "PostgreSQL";
+      } catch (_) {}
+    }
+
+    async function syncRecentEventsFromDB() {
+      const resident = currentResident();
+      const subjectId = resident.subjectId || (selectedIndex + 1);
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/recent-events?subject_id=${subjectId}&limit=30`, { cache: "no-store" });
+        if (!res.ok) return;
+        backendOnline = true;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const formatted = rows
+          .filter(ev => ev && ev.logged_at && Number.isFinite(Date.parse(ev.logged_at)))
+          .map(ev => ({
+            at: ev.logged_at,
+            type: formatBackendEventLabel(ev),
+          }));
+        recentEventsCache.set(subjectId, formatted);
+        let changed = false;
+        formatted.forEach(ev => {
+          const dup = resident.events.some(old => old.type === ev.type && old.at === ev.at);
+          if (!dup) {
+            resident.events.push(ev);
+            changed = true;
+          }
+        });
+        if (changed) {
+          resident.events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+          resident.events = resident.events.slice(-200);
+          renderResidents();
+          if (activeTab === "records" && recordTab === "events") {
+            renderRecords();
+          }
+        }
+      } catch (_) {}
+    }
+
     async function pollRealtimeRadar() {
       const resident = currentResident();
       const subjectId = resident.subjectId || (selectedIndex + 1);
@@ -3935,8 +4107,8 @@
           if (data && data.connected && data.frame) {
             const f = data.frame;
             const iso = data.received_at || new Date().toISOString();
-            if (iso !== lastIngestedIso) {
-              lastIngestedIso = iso;
+            if (iso !== lastIngestedBySubject.get(subjectId)) {
+              lastIngestedBySubject.set(subjectId, iso);
               const roomPos = mapRadarToRoom(f.position, f.valid_point_count, resident);
               const br = f.vital && typeof f.vital.breath_rate === "number" && f.vital.breath_rate > 0
                 ? Number(f.vital.breath_rate.toFixed(1))
@@ -3947,7 +4119,13 @@
                 position: roomPos,
                 breath_rate_bpm: br,
                 status: f.ui_status && f.ui_status !== "unknown" ? f.ui_status : mapStatus(f.status),
-                events: []
+                action: f.action || "NONE",
+                fall: f.fall || null,
+                fusion: f.fusion || null,
+                valid_point_count: f.valid_point_count ?? 0,
+                point_cloud: Array.isArray(f.point_cloud) ? f.point_cloud : [],
+                point_cloud_tags: Array.isArray(f.point_cloud_tags) ? f.point_cloud_tags : null,
+                events: recentEventsCache.get(subjectId) || []
               });
             }
           }
@@ -3965,8 +4143,8 @@
             const ts = Date.parse(String(f.timestamp || "").replace(" ", "T"));
             if (Number.isFinite(ts) && Math.abs(Date.now() - ts) < 15000) {
               const iso = new Date(ts).toISOString();
-              if (iso !== lastIngestedIso) {
-                lastIngestedIso = iso;
+              if (iso !== lastIngestedBySubject.get(1)) {
+                lastIngestedBySubject.set(1, iso);
                 const br = f.vital && typeof f.vital.breath_rate === "number" && f.vital.breath_rate > 0
                   ? Number(f.vital.breath_rate.toFixed(1))
                   : null;
@@ -3985,30 +4163,397 @@
       }
     }
 
+    function todayKstTomorrowDate() {
+      const kstNow = new Date(Date.now() + 9 * 3600 * 1000 + 24 * 3600 * 1000);
+      return kstNow.toISOString().slice(0, 10);
+    }
+
+    function convertApiSummaryToDashboardReport(rep, fallbackReport) {
+      if (!rep || !rep.previous_week || !rep.recent_week) return null;
+      const prev = rep.previous_week;
+      const curr = rep.recent_week;
+      const comp = rep.comparison || {};
+      const fbMetrics = fallbackReport?.comparison_metrics || {};
+
+      const hasCurrBpm = typeof curr.average_bpm === "number" && Number.isFinite(curr.average_bpm);
+      const hasPrevBpm = typeof prev.average_bpm === "number" && Number.isFinite(prev.average_bpm);
+      const hasAnyLiveEvents = (curr.warning_log_count || 0) > 0 || (curr.emergency_log_count || 0) > 0;
+      if (!hasCurrBpm && !hasPrevBpm && !hasAnyLiveEvents) return null;
+
+      const currBpm = hasCurrBpm
+        ? Number(curr.average_bpm.toFixed(1))
+        : Number((fbMetrics.breath_rate_bpm?.curr_7d ?? 15.5).toFixed(1));
+      const prevBpm = hasPrevBpm
+        ? Number(prev.average_bpm.toFixed(1))
+        : Number((fbMetrics.breath_rate_bpm?.prev_7d ?? currBpm).toFixed(1));
+      const bpmChangePct = (hasPrevBpm && hasCurrBpm && prevBpm > 0)
+        ? Number((((currBpm - prevBpm) / prevBpm) * 100).toFixed(1))
+        : (typeof comp.average_change_pct === "number" ? Number(comp.average_change_pct.toFixed(1)) : null);
+
+      const hasCurrAct = typeof curr.total_activity_seconds === "number" && curr.total_activity_seconds > 0;
+      const hasPrevAct = typeof prev.total_activity_seconds === "number" && prev.total_activity_seconds > 0;
+      const currActHours = hasCurrAct
+        ? Number((curr.total_activity_seconds / 3600).toFixed(1))
+        : Number((fbMetrics.total_active_hours?.curr_7d ?? 0.0).toFixed(1));
+      const prevActHours = hasPrevAct
+        ? Number((prev.total_activity_seconds / 3600).toFixed(1))
+        : Number((fbMetrics.total_active_hours?.prev_7d ?? currActHours).toFixed(1));
+      const actChangePct = (hasPrevAct && hasCurrAct && prevActHours > 0)
+        ? Number((((currActHours - prevActHours) / prevActHours) * 100).toFixed(1))
+        : (typeof comp.activity_change_pct === "number" ? Number(comp.activity_change_pct.toFixed(1)) : null);
+
+      const prevWarn = Number.isInteger(prev.warning_log_count) ? prev.warning_log_count : 0;
+      const currWarn = Number.isInteger(curr.warning_log_count) ? curr.warning_log_count : 0;
+      const warnChangePct = prevWarn > 0
+        ? Number((((currWarn - prevWarn) / prevWarn) * 100).toFixed(1))
+        : (currWarn > 0 ? 100.0 : 0.0);
+
+      const prevEmerg = Number.isInteger(prev.emergency_log_count) ? prev.emergency_log_count : 0;
+      const currEmerg = Number.isInteger(curr.emergency_log_count) ? curr.emergency_log_count : 0;
+
+      const byTime = curr.warning_logs_by_time || {};
+      const dawn = Number.isInteger(byTime.dawn) ? byTime.dawn : 0;
+      const day = Number.isInteger(byTime.day) ? byTime.day : 0;
+      const night = Number.isInteger(byTime.night) ? byTime.night : 0;
+
+      let vulnTime = "해당 없음";
+      if (dawn + day + night > 0) {
+        if (dawn >= day && dawn >= night) vulnTime = "새벽(00~06시)";
+        else if (day >= night) vulnTime = "낮(06~18시)";
+        else vulnTime = "밤(18~24시)";
+      }
+
+      const isHighPriority = (
+        currEmerg > 0 ||
+        currWarn >= 4 ||
+        (bpmChangePct !== null && Math.abs(bpmChangePct) >= 8.0) ||
+        (actChangePct !== null && actChangePct <= -15.0)
+      );
+
+      const findings = Array.isArray(rep.summary_findings) && rep.summary_findings.length > 0
+        ? rep.summary_findings.slice()
+        : (fallbackReport?.summary_findings || ["실시간 DB 주간 집계 리포트가 연동되었습니다."]);
+
+      if (hasCurrBpm && !hasPrevBpm) {
+        findings.unshift(
+          `실시간 DB 측정 반영: 최근 7일 가중평균 호흡수 ${currBpm}회/분 (유효 샘플 ${curr.valid_sample_count ?? 0}개 · 관측 ${curr.measured_days ?? 0}/7일)`
+        );
+      }
+
+      const nowStr = new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
+      return {
+        report_generated_at: `${rep.report_date || nowStr.slice(0, 10)} (DB 실시간 집계)`,
+        analysis_period: {
+          previous_7days: `${prev.start_date} ~ ${prev.end_date}`,
+          current_7days: `${curr.start_date} ~ ${curr.end_date}`
+        },
+        care_priority: isHighPriority ? "HIGH (우선 방문 권고)" : "NORMAL (정기 관찰)",
+        comparison_metrics: {
+          breath_rate_bpm: { prev_7d: prevBpm, curr_7d: currBpm, change_pct: bpmChangePct },
+          total_active_hours: { prev_7d: prevActHours, curr_7d: currActHours, change_pct: actChangePct },
+          warning_event_count: { prev_7d: prevWarn, curr_7d: currWarn, change_pct: warnChangePct },
+          emergency_event_count: { prev_7d: prevEmerg, curr_7d: currEmerg }
+        },
+        time_of_day_warning_distribution: {
+          dawn_00_06: dawn,
+          day_06_18: day,
+          night_18_24: night,
+          most_vulnerable_time: vulnTime
+        },
+        summary_findings: findings,
+        disclaimer: rep.disclaimer || fallbackReport?.disclaimer || REPORT.disclaimer
+      };
+    }
+
     async function syncReportsFromDB() {
       try {
         const subRes = await fetch(`${API_BASE}/api/v1/care-subjects`, { cache: "no-store" });
         if (!subRes.ok) return;
         backendOnline = true;
+        const liveRefDate = todayKstTomorrowDate();
         for (const resident of residents) {
           const sid = resident.subjectId;
-          const repRes = await fetch(`${API_BASE}/api/v1/summary-report?subject_id=${sid}`, { cache: "no-store" });
-          if (!repRes.ok) continue;
-          const rep = await repRes.json();
-          if (Array.isArray(rep.daily) && rep.daily.some(d => typeof d.average_bpm === "number")) {
+          let rep = null;
+          const liveRes = await fetch(`${API_BASE}/api/v1/summary-report?subject_id=${sid}&report_date=${liveRefDate}`, { cache: "no-store" });
+          if (liveRes.ok) {
+            const candidate = await liveRes.json();
+            const hasLiveData = Array.isArray(candidate.daily) && candidate.daily.some(
+              d => typeof d.average_bpm === "number" || (d.warning_log_count || 0) > 0 || (d.emergency_log_count || 0) > 0
+            );
+            if (hasLiveData) {
+              rep = candidate;
+            }
+          }
+          if (!rep) {
+            const demoRes = await fetch(`${API_BASE}/api/v1/summary-report?subject_id=${sid}`, { cache: "no-store" });
+            if (demoRes.ok) {
+              const candidate = await demoRes.json();
+              if (Array.isArray(candidate.daily) && candidate.daily.some(d => typeof d.average_bpm === "number")) {
+                rep = candidate;
+              }
+            }
+          }
+          if (rep) {
             window.CareMonitor.setDailyBreathData(
               resident.id,
               rep.daily.map(d => ({ date: d.date, value: typeof d.average_bpm === "number" ? d.average_bpm : null }))
             );
+            const dashRep = convertApiSummaryToDashboardReport(rep, resident.report);
+            if (dashRep) {
+              window.CareMonitor.updateReport(resident.id, dashRep);
+            }
           }
+          try {
+            const archRes = await fetch(`${API_BASE}/api/v1/weekly-reports?subject_id=${sid}&limit=5`, { cache: "no-store" });
+            if (archRes.ok) {
+              resident.archivedReports = await archRes.json();
+            }
+          } catch (_) {}
+        }
+        if (activeTab === "records" && recordTab === "management") {
+          renderRecords();
         }
       } catch (_) {}
     }
 
+    if ($("generateWeeklyButton")) {
+      $("generateWeeklyButton").addEventListener("click", async () => {
+        const resident = currentResident();
+        const sid = resident.subjectId || (selectedIndex + 1);
+        const btn = $("generateWeeklyButton");
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "DB 집계 중...";
+        try {
+          const liveRefDate = todayKstTomorrowDate();
+          const res = await fetch(
+            `${API_BASE}/api/v1/weekly-reports/generate?subject_id=${sid}&report_date=${liveRefDate}&min_measured_days=1`,
+            { method: "POST" }
+          );
+          if (res.ok) {
+            const saved = await res.json();
+            if (saved.report) {
+              const dashRep = convertApiSummaryToDashboardReport(saved.report, resident.report);
+              if (dashRep) window.CareMonitor.updateReport(resident.id, dashRep);
+            }
+            await syncReportsFromDB();
+            showDialog("주간 건강 리포트 DB 저장 완료", [
+              `<p><strong>${escapeHTML(resident.name)}</strong> 대상자의 최근 14일 가중평균 주간 건강 리포트가 시계열 DB(<code>weekly_reports</code>)에 저장되었습니다.</p>
+               <p style="margin-top:12px;">• 기준일: <strong>${escapeHTML(saved.report_date)}</strong> (리포트 ID #${escapeHTML(saved.report_id)})<br>
+               • 보관 기간: 365일 장기 아카이브</p>`
+            ]);
+          }
+        } catch (_) {
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      });
+    }
+
+    const STUDIO_STORAGE_KEY = "whojumping_custom_room_layouts_v1";
+
+    function convertStudioLayoutToDashboardRoom(layout) {
+      const poly = Array.isArray(layout.polygon) && layout.polygon.length >= 3
+        ? layout.polygon.map(p => [Number(p[0]), Number(p[1])])
+        : [[0, 0], [6.0, 0], [6.0, 5.0], [0, 5.0]];
+      const xs = poly.map(p => p[0]);
+      const ys = poly.map(p => p[1]);
+      const w = Math.max(2.0, Number((Math.max(...xs) - Math.min(...xs)).toFixed(2)));
+      const d = Math.max(2.0, Number((Math.max(...ys) - Math.min(...ys)).toFixed(2)));
+      const area = typeof layout.area_m2 === "number" ? layout.area_m2.toFixed(1) : (w * d).toFixed(1);
+
+      const zoneColors = {
+        bathroom_audio: { fill: "#dfecf8", stroke: "#9ec0e6" },
+        danger: { fill: "#ffe5e8", stroke: "#e69ca5" },
+        entry: { fill: "#e6e1d5", stroke: "#cbc4b4" },
+        rest: { fill: "#def7e8", stroke: "#8ad4ab" }
+      };
+
+      const rawZones = Array.isArray(layout.zones) ? layout.zones : [];
+      const floorZones = rawZones.map(z => {
+        const pal = zoneColors[z.type] || zoneColors.bathroom_audio;
+        return {
+          x: Number(z.x || 0),
+          z: Number(z.y ?? z.z ?? 0),
+          w: Number(z.w || 1.0),
+          d: Number(z.d || 1.0),
+          fill: pal.fill,
+          stroke: pal.stroke
+        };
+      });
+      const zoneLabels = rawZones.map(z => ({
+        text: z.label || z.type || "구역",
+        x: Number(z.x || 0) + Number(z.w || 1.0) / 2,
+        z: Number(z.y ?? z.z ?? 0) + Number(z.d || 1.0) / 2
+      }));
+
+      const items = (Array.isArray(layout.items) ? layout.items : []).map(it => ({
+        kind: it.kind === "table" ? "box" : (it.kind || "box"),
+        orient: it.orient === "x" ? "x" : "z",
+        x: Number(it.x || 0),
+        z: Number(it.y ?? it.z ?? 0),
+        w: Number(it.w || 1.0),
+        d: Number(it.d || 1.0),
+        h: Number(it.h || 0.65),
+        color: it.kind === "bed" ? "#d2deed" : "#d5dfed",
+        blanket: "#bdcfe8"
+      }));
+
+      const radars = (Array.isArray(layout.radars) ? layout.radars : []).map((r, idx) => ({
+        x: Number(r.x ?? 0.25),
+        z: Number(r.y ?? r.z ?? 0.25),
+        aimX: Number(r.aim_x ?? r.aimX ?? w / 2),
+        aimZ: Number(r.aim_y ?? r.aimZ ?? d / 2),
+        name: r.name || `Radar #${idx + 1}`
+      }));
+
+      const restZones = Array.isArray(layout.fall_detector_config?.rest_zones)
+        ? layout.fall_detector_config.rest_zones
+        : (Array.isArray(layout.items)
+          ? layout.items
+            .filter(it => it.is_rest_zone)
+            .map(it => ({
+              x_min: Number((Number(it.x || 0) - 0.12).toFixed(2)),
+              x_max: Number((Number(it.x || 0) + Number(it.w || 1) + 0.12).toFixed(2)),
+              y_min: Number((Number(it.y ?? it.z ?? 0) - 0.12).toFixed(2)),
+              y_max: Number((Number(it.y ?? it.z ?? 0) + Number(it.d || 1) + 0.12).toFixed(2))
+            }))
+          : []);
+
+      const roomTitle = layout.room_name || "맞춤형 주거 공간";
+      return {
+        w,
+        d,
+        polygon: poly,
+        customLayout: true,
+        restZones,
+        typeLabel: `${roomTitle} (${w.toFixed(1)} × ${d.toFixed(1)}m · ${area}m² · 맞춤 배치)`,
+        floorColor: layout.floor_color || "#eaf0f6",
+        floorZones,
+        windows: [],
+        radars,
+        items,
+        zones: zoneLabels
+      };
+    }
+
+    function applyCustomRoomLayouts(layouts) {
+      if (!Array.isArray(layouts) || layouts.length === 0) return false;
+      let changed = false;
+      layouts.forEach(layout => {
+        if (!layout || !Array.isArray(layout.polygon) || layout.polygon.length < 3) return;
+        const convertedRoom = convertStudioLayoutToDashboardRoom(layout);
+        const existing = residents.find(
+          r => r.id === layout.layout_id || (layout.subject_id && r.subjectId === Number(layout.subject_id))
+        );
+        if (existing) {
+          const prevSig = JSON.stringify({ n: existing.name, r: existing.room });
+          if (layout.subject_name) existing.name = layout.subject_name;
+          existing.room = convertedRoom;
+          if (JSON.stringify({ n: existing.name, r: existing.room }) !== prevSig) changed = true;
+        } else {
+          const nextSid = Number(layout.subject_id || (residents.length + 1));
+          const templateReport = JSON.parse(JSON.stringify(PRESET_SUBJECTS[1].report));
+          templateReport.summary_findings = [
+            "맞춤형 공간 배치 스튜디오에서 신규 등록된 가구입니다. 레이더 연동 후 주간 분석이 자동 누적됩니다."
+          ];
+          residents.push({
+            id: layout.layout_id || `CARE-${String(nextSid).padStart(3, "0")}`,
+            subjectId: nextSid,
+            name: layout.subject_name || `신규 어르신 ${nextSid}`,
+            hasFallScenario: false,
+            baseBpm: 15.5,
+            baseStatus: "normal",
+            room: convertedRoom,
+            path: [[convertedRoom.w / 2, convertedRoom.d / 2]],
+            speed: 0.4,
+            fallScenario: null,
+            report: templateReport,
+            daily: PRESET_SUBJECTS[1].daily.map(d => ({ ...d })),
+            frame: null,
+            lastReceived: 0,
+            trail: [],
+            events: []
+          });
+          changed = true;
+        }
+      });
+      if (changed) {
+        renderResidents();
+        renderLive();
+        drawRoom();
+      }
+      return changed;
+    }
+
+    function syncRoomLayoutsFromLocalStorage() {
+      try {
+        const raw = localStorage.getItem(STUDIO_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) applyCustomRoomLayouts(parsed);
+      } catch (_) {}
+    }
+
+    async function syncRoomLayoutsFromBackend() {
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/room-layouts`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.layouts) && data.layouts.length > 0) {
+          applyCustomRoomLayouts(data.layouts);
+        }
+      } catch (_) {
+        syncRoomLayoutsFromLocalStorage();
+      }
+    }
+
+    if ($("editRoomButton")) {
+      $("editRoomButton").addEventListener("click", () => {
+        const resident = currentResident();
+        const params = new URLSearchParams({
+          layout_id: resident.id,
+          subject_id: String(resident.subjectId || (selectedIndex + 1))
+        });
+        const target = location.protocol.startsWith("http")
+          ? `/studio?${params.toString()}`
+          : `./room_layout_studio.html?${params.toString()}`;
+        location.href = target;
+      });
+    }
+
+    window.addEventListener("focus", () => {
+      syncRoomLayoutsFromLocalStorage();
+      syncRoomLayoutsFromBackend();
+    });
+    window.addEventListener("storage", event => {
+      if (event.key === STUDIO_STORAGE_KEY) {
+        syncRoomLayoutsFromLocalStorage();
+      }
+    });
+
+    syncRoomLayoutsFromLocalStorage();
+    syncRoomLayoutsFromBackend();
+    syncHealthFromBackend();
     setInterval(pollRealtimeRadar, 350);
+    setInterval(syncRecentEventsFromDB, 2000);
+    setInterval(syncRoomLayoutsFromBackend, 5000);
+    setInterval(syncReportsFromDB, 30000);
+    syncRecentEventsFromDB();
     syncReportsFromDB();
 
+    const _urlParams = new URLSearchParams(location.search);
+    const _reqSid = Number(_urlParams.get("subject_id") || 0);
+    if (_reqSid > 0) {
+      const _matchIdx = residents.findIndex(r => r.subjectId === _reqSid);
+      if (_matchIdx >= 0) selectedIndex = _matchIdx;
+    }
+
     renderAll();
+    if (_urlParams.get("live") === "1") {
+      openDashboardScreen($("workerName").value.trim() || "care_admin");
+    }
     requestAnimationFrame(animate);
   </script>
 </body>

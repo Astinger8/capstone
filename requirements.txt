@@ -1,0 +1,7 @@
+# Integrated Capstone System Dependencies (Radar + Signal Pipeline + FastAPI + DB)
+-r db/requirements.txt
+numpy>=1.26
+scipy>=1.11
+pyserial>=3.5
+requests>=2.31
+json-fix>=1.0.0
